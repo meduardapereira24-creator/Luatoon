@@ -17,7 +17,8 @@ const DATA_DIR = process.env.DATA_DIR
 const UPLOADS_DIR = path.join(DATA_DIR, 'uploads');
 const COVERS_DIR = path.join(UPLOADS_DIR, 'covers');
 const PAGES_DIR = path.join(UPLOADS_DIR, 'pages');
-for (const d of [DATA_DIR, UPLOADS_DIR, COVERS_DIR, PAGES_DIR]) fs.mkdirSync(d, { recursive: true });
+const AVATARS_DIR = path.join(UPLOADS_DIR, 'avatars');
+for (const d of [DATA_DIR, UPLOADS_DIR, COVERS_DIR, PAGES_DIR, AVATARS_DIR]) fs.mkdirSync(d, { recursive: true });
 
 const db = new Database(path.join(DATA_DIR, 'lua-toon.db'));
 db.pragma('foreign_keys = ON');
@@ -30,6 +31,7 @@ CREATE TABLE IF NOT EXISTS users (
   email TEXT NOT NULL UNIQUE,
   password_hash TEXT NOT NULL,
   bio TEXT DEFAULT '',
+  avatar_url TEXT,
   is_admin INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
@@ -92,6 +94,7 @@ CREATE TABLE IF NOT EXISTS reading_history (
   UNIQUE (user_id, manhwa_id)
 );
 `);
+try { db.exec('ALTER TABLE users ADD COLUMN avatar_url TEXT'); } catch (e) {}
 
 // ---- Conta administradora inicial (via variáveis de ambiente) ----
 function ensureAdmin() {
@@ -118,7 +121,7 @@ app.use('/uploads', express.static(UPLOADS_DIR));
 
 function publicUser(u) {
   if (!u) return null;
-  return { id: u.id, name: u.name, email: u.email, bio: u.bio || '', is_admin: !!u.is_admin, created_at: u.created_at };
+  return { id: u.id, name: u.name, email: u.email, bio: u.bio || '', avatar_url: u.avatar_url || null, is_admin: !!u.is_admin, created_at: u.created_at };
 }
 function signToken(user) {
   return jwt.sign({ id: user.id, email: user.email, is_admin: !!user.is_admin }, JWT_SECRET, { expiresIn: '30d' });
@@ -228,11 +231,12 @@ app.get('/api/auth/me', optionalAuth, (req, res) => {
   res.json({ user: publicUser(req.user) });
 });
 
-app.put('/api/auth/profile', optionalAuth, requireAuth, (req, res) => {
+app.put('/api/auth/profile', optionalAuth, requireAuth, uploadDir(AVATARS_DIR), upload.single('avatar'), (req, res) => {
   const name = String(req.body.name || '').trim();
   const bio = String(req.body.bio || '').slice(0, 300);
   if (!name) return res.status(400).json({ error: 'Informe seu nome.' });
-  db.prepare('UPDATE users SET name = ?, bio = ? WHERE id = ?').run(name, bio, req.user.id);
+  const avatar_url = req.file ? `/uploads/avatars/${req.file.filename}` : req.user.avatar_url;
+  db.prepare('UPDATE users SET name = ?, bio = ?, avatar_url = ? WHERE id = ?').run(name, bio, avatar_url, req.user.id);
   const user = db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id);
   res.json({ user: publicUser(user) });
 });
