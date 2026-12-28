@@ -63,7 +63,7 @@ async function renderHome() {
   app.innerHTML = `
     <section class="hero">
       <h1>🌙 Lua Toon</h1>
-      <p>Leitura sob a luz da lua. Leia os manhwas da Maria e de outros autores — e guarde seus favoritos.</p>
+      <p>Leitura sob a luz da lua.</p>
       <p><a href="#/biblioteca"><button type="button">Explorar a biblioteca</button></a></p>
     </section>
     ${f ? `<h2 class="section-title">Em destaque</h2><div class="grid">${cardHTML(f)}</div>` : ''}
