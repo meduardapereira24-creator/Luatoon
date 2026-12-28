@@ -151,7 +151,6 @@ async function renderLibrary() {
       search: document.getElementById('f-q').value.trim(),
       genre: document.getElementById('f-genre').value,
       status: document.getElementById('f-status').value,
-      origin: document.getElementById('f-origin').value,
       sort: document.getElementById('f-sort').value,
     });
     const d = await api('/api/manhwas?' + qs.toString());
