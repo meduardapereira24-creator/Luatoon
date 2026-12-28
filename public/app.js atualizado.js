@@ -1,0 +1,336 @@
+// Lua Toon — frontend (vanilla JS, SPA por hash)
+const app = document.getElementById('app');
+const authArea = document.getElementById('auth-area');
+let me = null;
+let token = localStorage.getItem('lua-toon-token') || null;
+
+function headers(json) {
+  const h = {};
+  if (json) h['Content-Type'] = 'application/json';
+  if (token) h.Authorization = 'Bearer ' + token;
+  return h;
+}
+async function api(path, opts = {}) {
+  const res = await fetch(path, { ...opts, headers: { ...headers(opts.json !== false), ...(opts.headers || {}) } });
+  let data = {};
+  try { data = await res.json(); } catch { /* sem JSON */ }
+  if (!res.ok) throw new Error(data.error || ('Erro ' + res.status));
+  return data;
+}
+function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function coverImg(m) { return m.cover_url ? esc(m.cover_url) : 'https://placehold.co/300x420/2d1d40/c9a7ff?text=Lua+Toon'; }
+function starLine(m) { return m.avg_rating ? `<span class="stars">★ ${m.avg_rating}</span> <span class="meta">(${m.rating_count})</span>` : '<span class="meta">Sem avaliação ainda</span>'; }
+function cardHTML(m) {
+  return `<article class="card">
+    <a href="#/obra/${m.id}"><img src="${coverImg(m)}" alt="Capa de ${esc(m.title)}" loading="lazy"></a>
+    <div class="card-body">
+      <h3><a href="#/obra/${m.id}">${esc(m.title)}</a></h3>
+      <div class="meta">${esc(m.author)} · ${esc(m.status)}</div>
+      <div>${starLine(m)} <span class="meta">· ♥ ${m.favorite_count} · ${m.chapter_count} cap.</span></div>
+      <div>${(m.genres || []).map(g => `<span class="tag">${esc(g)}</span>`).join('')}</div>
+    </div>
+  </article>`;
+}
+function setToken(t, user) {
+  token = t; me = user;
+  if (t) localStorage.setItem('lua-toon-token', t); else localStorage.removeItem('lua-toon-token');
+  renderAuthArea();
+}
+async function loadMe() {
+  if (!token) { me = null; return; }
+  try { const d = await api('/api/auth/me'); me = d.user; } catch { setToken(null, null); }
+}
+function renderAuthArea() {
+  if (me) {
+    authArea.innerHTML = `<span>Olá, ${esc(me.name)}</span>
+      <a href="#/perfil"><button class="ghost" type="button">Perfil</button></a>
+      ${me.is_admin ? `<a href="#/postar"><button type="button">+ Postar</button></a>` : ''}
+      <button type="button" id="logout-btn">Sair</button>`;
+    document.getElementById('logout-btn').onclick = () => { setToken(null, null); location.hash = '#/'; route(); };
+  } else {
+    authArea.innerHTML = `<a href="#/entrar"><button type="button">Entrar / Criar conta</button></a>`;
+  }
+}
+document.getElementById('search-btn').onclick = () => {
+  const q = document.getElementById('global-search').value.trim();
+  location.hash = '#/biblioteca' + (q ? '?q=' + encodeURIComponent(q) : '');
+};
+document.getElementById('global-search').addEventListener('keydown', e => { if (e.key === 'Enter') document.getElementById('search-btn').click(); });
+
+async function renderHome() {
+  const d = await api('/api/home');
+  const f = d.featured;
+  app.innerHTML = `
+    <section class="hero">
+      <h1>🌙 Lua Toon</h1>
+      <p>Leitura sob a luz da lua.</p>
+      <p><a href="#/biblioteca"><button type="button">Explorar a biblioteca</button></a></p>
+    </section>
+    ${f ? `<h2 class="section-title">Em destaque</h2><div class="grid">${cardHTML(f)}</div>` : ''}
+    <h2 class="section-title">Atualizações recentes</h2>
+    ${d.recent.length ? `<div class="grid">${d.recent.map(cardHTML).join('')}</div>` : '<div class="empty">A biblioteca ainda está vazia. Volte em breve! 🌙</div>'}
+    <h2 class="section-title">Mais bem avaliados</h2>
+    ${d.top_rated.length ? `<div class="grid">${d.top_rated.map(cardHTML).join('')}</div>` : '<p class="meta">Nenhuma avaliação ainda.</p>'}
+    <h2 class="section-title">Mais favoritados</h2>
+    ${d.most_favorited.length ? `<div class="grid">${d.most_favorited.map(cardHTML).join('')}</div>` : '<p class="meta">Nenhum favorito ainda.</p>'}`;
+}
+
+async function renderLibrary() {
+  const params = new URLSearchParams(location.hash.split('?')[1] || '');
+  const q = params.get('q') || '';
+  const genres = await api('/api/genres').then(d => d.genres).catch(() => []);
+  app.innerHTML = `
+    <h1 class="section-title">Biblioteca</h1>
+    <div class="filters">
+      <input id="f-q" type="search" placeholder="Buscar por título, autora ou sinopse..." value="${esc(q)}" style="max-width:320px">
+      <select id="f-genre"><option value="">Todos os gêneros</option>${genres.map(g => `<option>${esc(g)}</option>`).join('')}</select>
+      <select id="f-status"><option value="">Todos os status</option><option>Em andamento</option><option>Concluído</option><option>Pausado</option></select>
+      <select id="f-origin"><option value="">Todas as origens</option><option>Meu (eu que fiz)</option><option>Outro autor</option></select>
+      <select id="f-sort"><option value="recent">Mais recentes</option><option value="rating">Melhor avaliados</option><option value="favorites">Mais favoritados</option><option value="title">A–Z</option></select>
+      <button type="button" id="f-apply">Buscar</button>
+    </div>
+    <div id="lib-results"></div>`;
+  const load = async () => {
+    const qs = new URLSearchParams({
+      search: document.getElementById('f-q').value.trim(),
+      genre: document.getElementById('f-genre').value,
+      status: document.getElementById('f-status').value,
+      origin: document.getElementById('f-origin').value,
+      sort: document.getElementById('f-sort').value,
+    });
+    const d = await api('/api/manhwas?' + qs.toString());
+    document.getElementById('lib-results').innerHTML = d.manhwas.length
+      ? `<div class="grid">${d.manhwas.map(cardHTML).join('')}</div>`
+      : '<div class="empty">Nenhum manhwa encontrado com esses filtros.</div>';
+  };
+  document.getElementById('f-apply').onclick = load;
+  await load();
+}
+
+async function renderTitle(id) {
+  const d = await api('/api/manhwas/' + id);
+  const m = d.manhwa;
+  const comments = await api('/api/manhwas/' + id + '/comments');
+  app.innerHTML = `
+    <div class="row">
+      <img class="cover" src="${coverImg(m)}" alt="Capa de ${esc(m.title)}">
+      <div class="detail">
+        <h1 class="section-title" style="margin-top:0">${esc(m.title)}</h1>
+        <p><strong>Autora:</strong> ${esc(m.author)} · <strong>Status:</strong> ${esc(m.status)} · <strong>Origem:</strong> ${esc(m.origin)}</p>
+        <p>${starLine(m)} · ♥ ${m.favorite_count} favoritos · ${d.chapters.length} capítulos</p>
+        <p>${(m.genres || []).map(g => `<span class="tag">${esc(g)}</span>`).join('')}</p>
+        <p>${esc(m.synopsis || 'Sem sinopse por enquanto.')}</p>
+        <p>
+          <button type="button" id="fav-btn">${m.is_favorite ? '♥ Favoritado' : '♡ Favoritar'}</button>
+          <span id="rate-box">${[1, 2, 3, 4, 5].map(n => `<button type="button" class="star-btn" data-star="${n}" title="${n} estrelas">${n <= (m.user_rating || 0) ? '★' : '☆'}</button>`).join('')}</span>
+        </p>
+        ${me && me.is_admin ? `<p><button type="button" class="ghost" id="edit-btn">Editar obra</button> <button type="button" class="danger" id="del-btn">Apagar obra</button></p>` : ''}
+      </div>
+    </div>
+    <h2 class="section-title">Capítulos</h2>
+    ${d.chapters.length ? `<ul class="chapter-list">${d.chapters.map(c => `<li><a href="#/ler/${m.id}/${c.id}">Capítulo ${c.number}${c.title ? ' — ' + esc(c.title) : ''}</a><span class="meta">${c.page_count} páginas</span></li>`).join('')}</ul>` : '<div class="empty">Nenhum capítulo publicado ainda.</div>'}
+    ${me && me.is_admin ? `
+    <h2 class="section-title">Postar novo capítulo</h2>
+    <form id="chapter-form" class="form-card" enctype="multipart/form-data">
+      <label>Número do capítulo <input name="number" type="number" min="1" placeholder="Ex.: 1"></label>
+      <label>Título do capítulo <input name="title" type="text" placeholder="Ex.: O começo"></label>
+      <label>Páginas (imagens, em ordem) <input name="pages" type="file" accept="image/*" multiple required></label>
+      <p><button type="submit">Publicar capítulo</button></p>
+      <div id="chapter-msg"></div>
+    </form>` : ''}
+    <h2 class="section-title">Comentários</h2>
+    <div id="comments">${comments.comments.map(c => `<div class="comment"><strong>${esc(c.user_name)}</strong> <small>${esc(c.created_at)}</small><p>${esc(c.text)}</p></div>`).join('') || '<p class="meta">Seja a primeira pessoa a comentar!</p>'}</div>
+    ${me ? `<form id="comment-form"><label>Deixe um comentário <textarea name="text" required maxlength="1000"></textarea></label><p><button type="submit">Comentar</button></p></form>` : '<p class="meta"><a href="#/entrar">Entre na sua conta</a> para comentar.</p>'}
+    <div id="title-msg"></div>`;
+  const msg = t => { document.getElementById('title-msg').innerHTML = `<p class="notice">${esc(t)}</p>`; };
+  document.getElementById('fav-btn').onclick = async () => {
+    if (!me) return location.hash = '#/entrar';
+    try { const r = await api(`/api/manhwas/${id}/favorite`, { method: 'POST' }); msg(r.favorited ? 'Adicionado aos favoritos! ♥' : 'Removido dos favoritos.'); route(); } catch (e) { msg(e.message); }
+  };
+  document.querySelectorAll('#rate-box .star-btn').forEach(b => b.onclick = async () => {
+    if (!me) return location.hash = '#/entrar';
+    try { const r = await api(`/api/manhwas/${id}/rate`, { method: 'POST', json: true, body: JSON.stringify({ stars: Number(b.dataset.star) }) }); msg(`Você avaliou com ${r.user_rating} estrelas. Média: ${r.avg_rating}.`); route(); } catch (e) { msg(e.message); }
+  });
+  const cf = document.getElementById('comment-form');
+  if (cf) cf.onsubmit = async e => {
+    e.preventDefault();
+    try { await api(`/api/manhwas/${id}/comments`, { method: 'POST', json: true, body: JSON.stringify({ text: new FormData(cf).get('text') }) }); route(); } catch (err) { msg(err.message); }
+  };
+  const chf = document.getElementById('chapter-form');
+  if (chf) chf.onsubmit = async e => {
+    e.preventDefault();
+    const fd = new FormData(chf);
+    try {
+      const res = await fetch(`/api/manhwas/${id}/chapters`, { method: 'POST', headers: token ? { Authorization: 'Bearer ' + token } : {}, body: fd });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Erro ao publicar.');
+      document.getElementById('chapter-msg').innerHTML = '<p class="notice">Capítulo publicado! 🎉</p>';
+      route();
+    } catch (err) { document.getElementById('chapter-msg').innerHTML = `<p class="error">${esc(err.message)}</p>`; }
+  };
+  const del = document.getElementById('del-btn');
+  if (del) del.onclick = async () => {
+    if (!confirm('Apagar esta obra e todos os capítulos dela?')) return;
+    await api(`/api/manhwas/${id}`, { method: 'DELETE' });
+    location.hash = '#/biblioteca'; route();
+  };
+  const edit = document.getElementById('edit-btn');
+  if (edit) edit.onclick = () => { location.hash = '#/postar?edit=' + id; };
+}
+
+async function renderReader(manhwaId, chapterId) {
+  const d = await api(`/api/manhwas/${manhwaId}/chapters/${chapterId}`);
+  const ch = d.chapter;
+  const manhwa = await api('/api/manhwas/' + manhwaId).then(r => r.manhwa);
+  const comments = await api('/api/chapters/' + chapterId + '/comments');
+  if (me) { api(`/api/reading/${manhwaId}/${chapterId}`, { method: 'POST' }).catch(() => {}); }
+  app.innerHTML = `
+    <p><a href="#/obra/${manhwaId}">← ${esc(manhwa.title)}</a></p>
+    <h1 class="section-title">Capítulo ${ch.number}${ch.title ? ' — ' + esc(ch.title) : ''}</h1>
+    <div class="reader-nav">
+      ${d.prev ? `<a href="#/ler/${manhwaId}/${d.prev.id}"><button type="button">← Capítulo ${d.prev.number}</button></a>` : '<span></span>'}
+      ${d.next ? `<a href="#/ler/${manhwaId}/${d.next.id}"><button type="button">Próximo capítulo ${d.next.number} →</button></a>` : '<span></span>'}
+    </div>
+    <div class="reader">${ch.pages.length ? ch.pages.map(p => `<img src="${esc(p.image_url)}" alt="Página do capítulo ${ch.number}" loading="lazy">`).join('') : '<div class="empty">Este capítulo ainda não tem páginas.</div>'}</div>
+    <div class="reader-nav">
+      ${d.prev ? `<a href="#/ler/${manhwaId}/${d.prev.id}"><button type="button">← Capítulo ${d.prev.number}</button></a>` : '<span></span>'}
+      ${d.next ? `<a href="#/ler/${manhwaId}/${d.next.id}"><button type="button">Próximo capítulo ${d.next.number} →</button></a>` : '<span></span>'}
+    </div>
+    <h2 class="section-title">Comentários do capítulo</h2>
+    <div>${comments.comments.map(c => `<div class="comment"><strong>${esc(c.user_name)}</strong> <small>${esc(c.created_at)}</small><p>${esc(c.text)}</p></div>`).join('') || '<p class="meta">Nenhum comentário ainda.</p>'}</div>
+    ${me ? `<form id="ch-comment-form"><label>Comente este capítulo <textarea name="text" required maxlength="1000"></textarea></label><p><button type="submit">Comentar</button></p></form>` : '<p class="meta"><a href="#/entrar">Entre na sua conta</a> para comentar.</p>'}`;
+  const f = document.getElementById('ch-comment-form');
+  if (f) f.onsubmit = async e => {
+    e.preventDefault();
+    await api(`/api/chapters/${chapterId}/comments`, { method: 'POST', json: true, body: JSON.stringify({ text: new FormData(f).get('text') }) });
+    route();
+  };
+}
+
+async function renderFavorites() {
+  if (!me) { location.hash = '#/entrar'; return; }
+  const d = await api('/api/me/favorites');
+  const cont = await api('/api/me/continue-reading');
+  const recs = await api('/api/me/recommendations');
+  app.innerHTML = `
+    <h1 class="section-title">Meus favoritos</h1>
+    ${d.manhwas.length ? `<div class="grid">${d.manhwas.map(cardHTML).join('')}</div>` : '<div class="empty">Você ainda não favoritou nenhum manhwa. ♥</div>'}
+    <h2 class="section-title">Continue lendo</h2>
+    ${cont.items.length ? `<ul class="chapter-list">${cont.items.map(it => `<li><a href="#/obra/${it.manhwa.id}">${esc(it.manhwa.title)}</a><span class="meta">Capítulo ${it.chapter ? it.chapter.number : '—'}</span></li>`).join('')}</ul>` : '<p class="meta">Nada em andamento por aqui.</p>'}
+    <h2 class="section-title">Recomendações para você</h2>
+    <p class="meta">${esc(recs.reason || '')}</p>
+    ${recs.manhwas.length ? `<div class="grid">${recs.manhwas.map(cardHTML).join('')}</div>` : '<p class="meta">Sem recomendações por enquanto.</p>'}`;
+}
+
+function renderAuth() {
+  app.innerHTML = `
+    <h1 class="section-title">Entrar ou criar conta</h1>
+    <div class="form-card">
+      <form id="login-form">
+        <h3>Entrar</h3>
+        <label>E-mail <input name="email" type="email" required></label>
+        <label>Senha <input name="password" type="password" required></label>
+        <p><button type="submit">Entrar</button></p>
+      </form>
+      <hr>
+      <form id="register-form">
+        <h3>Criar conta</h3>
+        <label>Nome <input name="name" type="text" required></label>
+        <label>E-mail <input name="email" type="email" required></label>
+        <label>Senha (mínimo 6 caracteres) <input name="password" type="password" minlength="6" required></label>
+        <p><button type="submit">Criar minha conta</button></p>
+      </form>
+      <div id="auth-msg"></div>
+      <p class="meta">A primeira conta criada no site vira administradora e pode postar manhwas.</p>
+    </div>`;
+  const msg = t => { document.getElementById('auth-msg').innerHTML = `<p class="notice">${esc(t)}</p>`; };
+  const err = t => { document.getElementById('auth-msg').innerHTML = `<p class="error">${esc(t)}</p>`; };
+  document.getElementById('login-form').onsubmit = async e => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    try { const d = await api('/api/auth/login', { method: 'POST', json: true, body: JSON.stringify({ email: fd.get('email'), password: fd.get('password') }) }); setToken(d.token, d.user); msg('Bem-vinda de volta, ' + d.user.name + '! 🌙'); location.hash = '#/'; route(); }
+    catch (e2) { err(e2.message); }
+  };
+  document.getElementById('register-form').onsubmit = async e => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    try { const d = await api('/api/auth/register', { method: 'POST', json: true, body: JSON.stringify({ name: fd.get('name'), email: fd.get('email'), password: fd.get('password') }) }); setToken(d.token, d.user); msg('Conta criada! 🌙'); location.hash = '#/'; route(); }
+    catch (e2) { err(e2.message); }
+  };
+}
+
+async function renderProfile() {
+  if (!me) { location.hash = '#/entrar'; return; }
+  app.innerHTML = `
+    <h1 class="section-title">Meu perfil</h1>
+    <form id="profile-form" class="form-card">
+      <label>Nome <input name="name" value="${esc(me.name)}" required></label>
+      <label>E-mail <input value="${esc(me.email)}" disabled></label>
+      <label>Bio <textarea name="bio" maxlength="300">${esc(me.bio || '')}</textarea></label>
+      <p><button type="submit">Salvar perfil</button></p>
+      <p class="meta">${me.is_admin ? 'Você é administradora e pode postar manhwas. 👑' : 'Conta de leitora.'}</p>
+      <div id="profile-msg"></div>
+    </form>
+    <p><a href="#/favoritos">Ver meus favoritos →</a></p>`;
+  document.getElementById('profile-form').onsubmit = async e => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    try { const d = await api('/api/auth/profile', { method: 'PUT', json: true, body: JSON.stringify({ name: fd.get('name'), bio: fd.get('bio') }) }); me = d.user; renderAuthArea(); document.getElementById('profile-msg').innerHTML = '<p class="notice">Perfil atualizado!</p>'; }
+    catch (err2) { document.getElementById('profile-msg').innerHTML = `<p class="error">${esc(err2.message)}</p>`; }
+  };
+}
+
+async function renderAdmin() {
+  if (!me || !me.is_admin) { app.innerHTML = '<div class="empty">Só a administradora pode postar. Entre com a conta admin.</div>'; return; }
+  const params = new URLSearchParams(location.hash.split('?')[1] || '');
+  const editId = params.get('edit');
+  let existing = null;
+  if (editId) existing = await api('/api/manhwas/' + editId).then(d => d.manhwa).catch(() => null);
+  app.innerHTML = `
+    <h1 class="section-title">${existing ? 'Editar manhwa' : 'Postar novo manhwa'}</h1>
+    <form id="manhwa-form" class="form-card" enctype="multipart/form-data">
+      <label>Título * <input name="title" required value="${esc(existing?.title || '')}"></label>
+      <label>Autora <input name="author" value="${esc(existing?.author || 'Maria')}"></label>
+      <label>Sinopse <textarea name="synopsis" maxlength="2000">${esc(existing?.synopsis || '')}</textarea></label>
+      <label>Gêneros (separados por vírgula) <input name="genres" placeholder="Romance, Fantasia, Drama" value="${esc((existing?.genres || []).join(', '))}"></label>
+      <label>Status <select name="status"><option ${existing?.status === 'Em andamento' ? 'selected' : ''}>Em andamento</option><option ${existing?.status === 'Concluído' ? 'selected' : ''}>Concluído</option><option ${existing?.status === 'Pausado' ? 'selected' : ''}>Pausado</option></select></label>
+      <label>Origem <select name="origin"><option ${existing?.origin === 'Meu (eu que fiz)' ? 'selected' : ''}>Meu (eu que fiz)</option><option ${existing?.origin === 'Outro autor' ? 'selected' : ''}>Outro autor</option></select></label>
+      <label>Capa (imagem) <input name="cover" type="file" accept="image/*"></label>
+      <p><button type="submit">${existing ? 'Salvar alterações' : 'Publicar manhwa'}</button></p>
+      <div id="admin-msg"></div>
+    </form>`;
+  document.getElementById('manhwa-form').onsubmit = async e => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const url = existing ? '/api/manhwas/' + existing.id : '/api/manhwas';
+    try {
+      const res = await fetch(url, { method: existing ? 'PUT' : 'POST', headers: token ? { Authorization: 'Bearer ' + token } : {}, body: fd });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Erro ao salvar.');
+      location.hash = '#/obra/' + data.manhwa.id; route();
+    } catch (err2) { document.getElementById('admin-msg').innerHTML = `<p class="error">${esc(err2.message)}</p>`; }
+  };
+}
+
+async function route() {
+  renderAuthArea();
+  const hash = location.hash || '#/';
+  const [path] = hash.slice(2).split('?');
+  const parts = path.split('/').filter(Boolean);
+  try {
+    if (parts.length === 0) await renderHome();
+    else if (parts[0] === 'biblioteca') await renderLibrary();
+    else if (parts[0] === 'favoritos') await renderFavorites();
+    else if (parts[0] === 'obra' && parts[1]) await renderTitle(parts[1]);
+    else if (parts[0] === 'ler' && parts[1] && parts[2]) await renderReader(parts[1], parts[2]);
+    else if (parts[0] === 'entrar') renderAuth();
+    else if (parts[0] === 'perfil') await renderProfile();
+    else if (parts[0] === 'postar') await renderAdmin();
+    else await renderHome();
+  } catch (e) {
+    app.innerHTML = `<div class="error">${esc(e.message)}</div><p><a href="#/">Voltar ao início</a></p>`;
+  }
+  window.scrollTo(0, 0);
+}
+window.addEventListener('hashchange', route);
+loadMe().then(route);
