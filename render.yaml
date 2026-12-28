@@ -1,0 +1,29 @@
+# Render — deploy do Lua Toon (plano gratuito)
+# No painel da Render: New + > Blueprint > conecte o repositório com este arquivo.
+# ATENÇÃO: no plano gratuito a Render NÃO aceita disco persistente (o Blueprint é
+# rejeitado se tiver o bloco "disk"). Sem disco, o banco de dados e as imagens
+# ficam no armazenamento temporário: somem a cada reinício/redeploy do serviço.
+# Serve para testar. Para o site ficar de verdade (contas e manhwas permanentes),
+# troque "plan: free" por "plan: starter" e adicione o bloco disk abaixo:
+#     disk:
+#       name: lua-toon-data
+#       mountPath: /opt/render/project/src/data
+#       sizeGB: 1
+services:
+  - type: web
+    name: lua-toon
+    env: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATA_DIR
+        value: /opt/render/project/src/data
+      - key: JWT_SECRET
+        generateValue: true
+      - key: ADMIN_EMAIL
+        value: admin@luatoon.com.br
+      - key: ADMIN_PASSWORD
+        generateValue: true
