@@ -1,6 +1,5 @@
 # 🌙 Lua Toon — leitura sob a luz da lua
 
-Site de manhwas da Maria para postar seus próprios manhwas e de outros autores, no estilo de um portal de leitura (biblioteca, busca, favoritos, avaliações e comentários). O site começa **vazio** — nenhum manhwa vem cadastrado.
 
 ## O que o site tem
 
