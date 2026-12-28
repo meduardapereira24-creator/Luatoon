@@ -73,3 +73,12 @@ h1,h2.section-title{font-family:Georgia,"Times New Roman",serif;font-style:itali
 .progress-bar{height:100%;background:linear-gradient(90deg,var(--lilac),var(--pink));border-radius:999px}
 .continue-foot{display:flex;justify-content:space-between;align-items:center;margin-top:auto}
 .continue-foot button{border-radius:999px;padding:.5rem 1.4rem}
+.card-cover{position:relative}
+.fav-heart{position:absolute;top:.5rem;right:.5rem;width:40px;height:40px;border-radius:50%;background:rgba(30,16,50,.75);color:#fff;font-size:1.25rem;line-height:1;padding:0}
+.fav-heart.active{color:var(--pink)}
+.footer-logo{font-size:1.6rem;font-weight:900;color:var(--text)}
+.footer-logo span{background:linear-gradient(90deg,var(--lilac),var(--pink));-webkit-background-clip:text;background-clip:text;color:transparent}
+.footer-links{display:flex;flex-direction:column;gap:.7rem;margin:1.2rem 0}
+.footer-links a{color:var(--muted)}
+.footer-copy{border-top:1px solid var(--line);padding-top:1.2rem;margin-top:1.2rem}
+.footer-mascote{height:90px;vertical-align:middle;border-radius:16px}

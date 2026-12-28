@@ -22,10 +22,13 @@ function coverImg(m) { return m.cover_url ? esc(m.cover_url) : 'https://placehol
 function starLine(m) { return m.avg_rating ? `<span class="stars">★ ${m.avg_rating}</span> <span class="meta">(${m.rating_count})</span>` : '<span class="meta">Sem avaliação ainda</span>'; }
 function cardHTML(m) {
   return `<article class="card">
-    <a href="#/obra/${m.id}"><img src="${coverImg(m)}" alt="Capa de ${esc(m.title)}" loading="lazy"></a>
+    <div class="card-cover">
+      <a href="#/obra/${m.id}"><img src="${coverImg(m)}" alt="Capa de ${esc(m.title)}" loading="lazy"></a>
+      <button type="button" class="fav-heart${m.is_favorite ? ' active' : ''}" data-fav="${m.id}" aria-label="Favoritar ${esc(m.title)}">${m.is_favorite ? '♥' : '♡'}</button>
+    </div>
     <div class="card-body">
       <h3><a href="#/obra/${m.id}">${esc(m.title)}</a></h3>
-      <div class="meta">${esc(m.author)} · ${esc(m.status)}</div>
+      <div class="meta">${esc(m.status)}</div>
       <div>${starLine(m)} <span class="meta">· ♥ ${m.favorite_count} · ${m.chapter_count} cap.</span></div>
       <div>${(m.genres || []).map(g => `<span class="tag">${esc(g)}</span>`).join('')}</div>
     </div>
@@ -57,22 +60,76 @@ document.getElementById('search-btn').onclick = () => {
 };
 document.getElementById('global-search').addEventListener('keydown', e => { if (e.key === 'Enter') document.getElementById('search-btn').click(); });
 
+document.addEventListener('click', async e => {
+  const btn = e.target.closest('[data-fav]');
+  if (!btn) return;
+  e.preventDefault();
+  if (!me) { location.hash = '#/entrar'; return; }
+  try {
+    const r = await api(`/api/manhwas/${btn.dataset.fav}/favorite`, { method: 'POST' });
+    btn.textContent = r.favorited ? '♥' : '♡';
+    btn.classList.toggle('active', r.favorited);
+  } catch (err) { msg(err.message); }
+});
+
 async function renderHome() {
   const d = await api('/api/home');
-  const f = d.featured;
+  const cont = me ? await api('/api/me/continue-reading').catch(() => ({ items: [] })) : { items: [] };
+  const slides = d.recent.slice(0, 5);
   app.innerHTML = `
-    <section class="hero">
+    ${slides.length ? `<section class="carousel" id="home-carousel">
+      ${slides.map((m, i) => `<div class="carousel-slide${i === 0 ? ' active' : ''}" style="background-image:linear-gradient(to top, rgba(20,10,35,.92) 8%, rgba(20,10,35,.15) 55%), url('${coverImg(m)}')">
+        <span class="carousel-badge">${m.chapter_count || 0} caps</span>
+        <h2 class="carousel-title">${esc(m.title)}</h2>
+        <div class="carousel-actions"><a href="#/obra/${m.id}"><button type="button" class="carousel-read">Ler agora</button></a></div>
+      </div>`).join('')}
+      <div class="carousel-dots">${slides.map((m, i) => `<button type="button" class="carousel-dot${i === 0 ? ' active' : ''}" data-slide="${i}" aria-label="Obra ${i + 1}"></button>`).join('')}</div>
+    </section>` : `<section class="hero">
       <h1>🌙 Lua Toon</h1>
       <p>Leitura sob a luz da lua.</p>
       <p><a href="#/biblioteca"><button type="button">Explorar a biblioteca</button></a></p>
-    </section>
-    ${f ? `<h2 class="section-title">Em destaque</h2><div class="grid">${cardHTML(f)}</div>` : ''}
+    </section>`}
+    ${cont.items.length ? `<h2 class="section-title">Continuar lendo</h2>
+    <div class="continue-row">${cont.items.map(it => {
+      const total = it.manhwa.chapter_count || 0;
+      const cap = it.chapter ? it.chapter.number : 0;
+      const pct = total ? Math.min(100, Math.round(cap / total * 100)) : 0;
+      return `<div class="continue-card">
+        <img src="${coverImg(it.manhwa)}" alt="${esc(it.manhwa.title)}">
+        <div class="continue-info">
+          <h3>${esc(it.manhwa.title)}</h3>
+          <p class="meta">Cap. ${cap} de ${total} <span class="tag">${esc(it.manhwa.status)}</span></p>
+          <div class="progress"><div class="progress-bar" style="width:${pct}%"></div></div>
+          <div class="continue-foot"><span class="meta">${pct}%</span><a href="#/ler/${it.manhwa.id}/${it.chapter ? it.chapter.id : ''}"><button type="button">Continuar</button></a></div>
+        </div>
+      </div>`;
+    }).join('')}</div>` : ''}
     <h2 class="section-title">Atualizações recentes</h2>
     ${d.recent.length ? `<div class="grid">${d.recent.map(cardHTML).join('')}</div>` : '<div class="empty">A biblioteca ainda está vazia. Volte em breve! 🌙</div>'}
     <h2 class="section-title">Mais bem avaliados</h2>
     ${d.top_rated.length ? `<div class="grid">${d.top_rated.map(cardHTML).join('')}</div>` : '<p class="meta">Nenhuma avaliação ainda.</p>'}
     <h2 class="section-title">Mais favoritados</h2>
     ${d.most_favorited.length ? `<div class="grid">${d.most_favorited.map(cardHTML).join('')}</div>` : '<p class="meta">Nenhum favorito ainda.</p>'}`;
+  const carousel = document.getElementById('home-carousel');
+  if (carousel && slides.length > 1) {
+    let current = 0, timer = null;
+    const show = i => {
+      current = (i + slides.length) % slides.length;
+      carousel.querySelectorAll('.carousel-slide').forEach((el, j) => el.classList.toggle('active', j === current));
+      carousel.querySelectorAll('.carousel-dot').forEach((el, j) => el.classList.toggle('active', j === current));
+    };
+    const restart = () => { clearInterval(timer); timer = setInterval(() => show(current + 1), 5000); };
+    carousel.querySelectorAll('.carousel-dot').forEach(dot => dot.onclick = () => { show(Number(dot.dataset.slide)); restart(); });
+    let startX = null;
+    carousel.addEventListener('touchstart', e => { startX = e.touches[0].clientX; }, { passive: true });
+    carousel.addEventListener('touchend', e => {
+      if (startX === null) return;
+      const dx = e.changedTouches[0].clientX - startX;
+      if (Math.abs(dx) > 40) { show(current + (dx < 0 ? 1 : -1)); restart(); }
+      startX = null;
+    }, { passive: true });
+    restart();
+  }
 }
 
 async function renderLibrary() {
@@ -94,7 +151,6 @@ async function renderLibrary() {
       search: document.getElementById('f-q').value.trim(),
       genre: document.getElementById('f-genre').value,
       status: document.getElementById('f-status').value,
-      origin: document.getElementById('f-origin').value,
       sort: document.getElementById('f-sort').value,
     });
     const d = await api('/api/manhwas?' + qs.toString());
@@ -115,7 +171,7 @@ async function renderTitle(id) {
       <img class="cover" src="${coverImg(m)}" alt="Capa de ${esc(m.title)}">
       <div class="detail">
         <h1 class="section-title" style="margin-top:0">${esc(m.title)}</h1>
-        <p><strong>Autora:</strong> ${esc(m.author)} · <strong>Status:</strong> ${esc(m.status)}</p>
+        <p><strong>Status:</strong> ${esc(m.status)}</p>
         <p>${starLine(m)} · ♥ ${m.favorite_count} favoritos · ${d.chapters.length} capítulos</p>
         <p>${(m.genres || []).map(g => `<span class="tag">${esc(g)}</span>`).join('')}</p>
         <p>${esc(m.synopsis || 'Sem sinopse por enquanto.')}</p>
@@ -266,6 +322,8 @@ async function renderProfile() {
       <label>Nome <input name="name" value="${esc(me.name)}" required></label>
       <label>E-mail <input value="${esc(me.email)}" disabled></label>
       <label>Bio <textarea name="bio" maxlength="300">${esc(me.bio || '')}</textarea></label>
+      ${me.avatar_url ? `<p><img src="${esc(me.avatar_url)}" alt="Sua foto de perfil" style="width:96px;height:96px;object-fit:cover;border-radius:50%"></p>` : ''}
+      <label>Foto de perfil <input type="file" name="avatar" accept="image/*"></label>
       <p><button type="submit">Salvar perfil</button></p>
       <p class="meta">${me.is_admin ? 'Você é administradora e pode postar manhwas. 👑' : 'Conta de leitora.'}</p>
       <div id="profile-msg"></div>
@@ -274,7 +332,7 @@ async function renderProfile() {
   document.getElementById('profile-form').onsubmit = async e => {
     e.preventDefault();
     const fd = new FormData(e.target);
-    try { const d = await api('/api/auth/profile', { method: 'PUT', json: true, body: JSON.stringify({ name: fd.get('name'), bio: fd.get('bio') }) }); me = d.user; renderAuthArea(); document.getElementById('profile-msg').innerHTML = '<p class="notice">Perfil atualizado!</p>'; }
+    try { const d = await api('/api/auth/profile', { method: 'PUT', json: false, body: fd }); me = d.user; renderAuthArea(); document.getElementById('profile-msg').innerHTML = '<p class="notice">Perfil atualizado!</p>'; }
     catch (err2) { document.getElementById('profile-msg').innerHTML = `<p class="error">${esc(err2.message)}</p>`; }
   };
 }
