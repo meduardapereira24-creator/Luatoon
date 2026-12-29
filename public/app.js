@@ -81,16 +81,39 @@ document.addEventListener('click', async e => {
   } catch (err) { msg(err.message); }
 });
 
+function topCardHTML(m, rank) {
+  return `<article class="top-card">
+    <a class="top-cover" href="#/obra/${m.id}"><img src="${coverImg(m)}" alt="Capa de ${esc(m.title)}" loading="lazy">
+    <span class="top-rank">${rank}</span>${m.is_adult ? '<span class="top-adult">+18</span>' : ''}</a>
+    <h3><a href="#/obra/${m.id}">${esc(m.title)}</a></h3>
+    <div class="top-rating"><span class="stars">★</span> ${m.avg_rating || '—'}${m.rating_count ? ` <span class="meta">(${m.rating_count})</span>` : ''}</div>
+  </article>`;
+}
+
 async function renderHome() {
   const d = await api('/api/home');
   const cont = me ? await api('/api/me/continue-reading').catch(() => ({ items: [] })) : { items: [] };
   const slides = d.recent.slice(0, 5);
+  const seen = new Set();
+  const top10 = [...(d.top_rated || []), ...(d.most_favorited || []), ...(d.recent || [])]
+    .filter(m => !seen.has(m.id) && seen.add(m.id))
+    .sort((a, b) => (b.avg_rating || 0) - (a.avg_rating || 0) || (b.rating_count || 0) - (a.rating_count || 0) || (b.favorite_count || 0) - (a.favorite_count || 0))
+    .slice(0, 10);
   app.innerHTML = `
     ${slides.length ? `<section class="carousel" id="home-carousel">
-      ${slides.map((m, i) => `<div class="carousel-slide${i === 0 ? ' active' : ''}" style="background-image:linear-gradient(to top, rgba(20,10,35,.92) 8%, rgba(20,10,35,.15) 55%), url('${coverImg(m)}')">
-        <span class="carousel-badge">${m.chapter_count || 0} caps</span>
-        <h2 class="carousel-title">${esc(m.title)}</h2>
-        <div class="carousel-actions"><a href="#/obra/${m.id}"><button type="button" class="carousel-read">Ler agora</button></a></div>
+      ${slides.map((m, i) => `<div class="carousel-slide${i === 0 ? ' active' : ''}">
+        <div class="carousel-bg" style="background-image:url('${coverImg(m)}')"></div>
+        <div class="carousel-shade"></div>
+        <div class="carousel-content">
+          <div class="carousel-badges"><span class="carousel-badge">${m.chapter_count || 0} caps</span>${m.avg_rating ? `<span class="carousel-stars">★ ${m.avg_rating}</span>` : ''}${m.is_adult ? '<span class="carousel-badge adult">+18</span>' : ''}</div>
+          <h2 class="carousel-title">${esc(m.title)}</h2>
+          ${(m.genres || []).length ? `<div class="carousel-genres">${m.genres.slice(0, 4).map(g => `<span>${esc(g)}</span>`).join('')}</div>` : ''}
+          <p class="carousel-synopsis">${esc(m.synopsis || 'Leitura sob a luz da lua. Romance, drama e fantasia para ler com carinho.')}</p>
+          <div class="carousel-actions">
+            <a href="#/obra/${m.id}"><button type="button" class="carousel-read">📖 Ler agora</button></a>
+            <button type="button" class="carousel-fav${m.is_favorite ? ' active' : ''}" data-fav="${m.id}" aria-label="Favoritar ${esc(m.title)}">${m.is_favorite ? '♥' : '♡'}</button>
+          </div>
+        </div>
       </div>`).join('')}
       <div class="carousel-dots">${slides.map((m, i) => `<button type="button" class="carousel-dot${i === 0 ? ' active' : ''}" data-slide="${i}" aria-label="Obra ${i + 1}"></button>`).join('')}</div>
     </section>` : `<section class="hero">
@@ -98,6 +121,8 @@ async function renderHome() {
       <p>Leitura sob a luz da lua.</p>
       <p><a href="#/biblioteca"><button type="button">Explorar a biblioteca</button></a></p>
     </section>`}
+    ${top10.length ? `<div class="section-head"><div><h2 class="section-title">🏆 Top 10</h2><p class="section-sub">As obras mais lidas do Lua Toon</p></div><a class="section-more" href="#/biblioteca?view=ranking">Ver ranking →</a></div>
+    <div class="top-row">${top10.map((m, i) => topCardHTML(m, i + 1)).join('')}</div>` : ''}
     ${cont.items.length ? `<h2 class="section-title">Continuar lendo</h2>
     <div class="continue-row">${cont.items.map(it => {
       const total = it.manhwa.chapter_count || 0;
@@ -113,10 +138,8 @@ async function renderHome() {
         </div>
       </div>`;
     }).join('')}</div>` : ''}
-    <h2 class="section-title">Atualizações recentes</h2>
+    <div class="section-head"><div><h2 class="section-title">Atualizações recentes</h2><p class="section-sub">Capítulos fresquinhos, direto do forno</p></div><a class="section-more" href="#/biblioteca?view=recentes">Ver todas →</a></div>
     ${d.recent.length ? `<div class="grid">${d.recent.map(cardHTML).join('')}</div>` : '<div class="empty">A biblioteca ainda está vazia. Volte em breve! 🌙</div>'}
-    <h2 class="section-title">Mais bem avaliados</h2>
-    ${d.top_rated.length ? `<div class="grid">${d.top_rated.map(cardHTML).join('')}</div>` : '<p class="meta">Nenhuma avaliação ainda.</p>'}
     <h2 class="section-title">Mais favoritados</h2>
     ${d.most_favorited.length ? `<div class="grid">${d.most_favorited.map(cardHTML).join('')}</div>` : '<p class="meta">Nenhum favorito ainda.</p>'}`;
   const carousel = document.getElementById('home-carousel');
@@ -144,14 +167,16 @@ async function renderHome() {
 async function renderLibrary() {
   const params = new URLSearchParams(location.hash.split('?')[1] || '');
   const q = params.get('q') || '';
+  const view = params.get('view') || '';
+  const viewTitles = { recentes: 'Recentes', completas: 'Completas', ranking: 'Ranking' };
   const genres = await api('/api/genres').then(d => d.genres).catch(() => []);
   app.innerHTML = `
-    <h1 class="section-title">Biblioteca</h1>
+    <h1 class="section-title">${viewTitles[view] || 'Biblioteca'}</h1>
     <div class="filters">
       <input id="f-q" type="search" placeholder="Buscar por título, autora ou sinopse..." value="${esc(q)}" style="max-width:320px">
       <select id="f-genre"><option value="">Todos os gêneros</option>${genres.map(g => `<option>${esc(g)}</option>`).join('')}</select>
-      <select id="f-status"><option value="">Todos os status</option><option>Em andamento</option><option>Concluído</option><option>Pausado</option></select>
-      <select id="f-sort"><option value="recent">Mais recentes</option><option value="rating">Melhor avaliados</option><option value="favorites">Mais favoritados</option><option value="title">A–Z</option></select>
+      <select id="f-status"><option value="">Todos os status</option><option>Em andamento</option><option ${view === 'completas' ? 'selected' : ''}>Concluído</option><option>Pausado</option></select>
+      <select id="f-sort"><option value="recent" ${view === 'recentes' ? 'selected' : ''}>Mais recentes</option><option value="rating" ${view === 'ranking' ? 'selected' : ''}>Melhor avaliados</option><option value="favorites">Mais favoritados</option><option value="title">A–Z</option></select>
       <button type="button" id="f-apply">Buscar</button>
     </div>
     <div id="lib-results"></div>`;
