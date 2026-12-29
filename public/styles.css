@@ -182,3 +182,12 @@ body.reader-ui-hidden .reader-top,body.reader-ui-hidden .reader-page-badge{opaci
 .reader-chapter-link.current{outline:2px solid #ff8fc7;color:#ffb7dc}
 body.reader-ui-hidden .reader-bottom{opacity:0;pointer-events:none}
 .reader-bottom{transition:opacity .25s ease}
+
+/* Página da obra mais limpa */
+.action-grid{grid-template-columns:repeat(4,1fr);gap:.5rem}
+.action-btn{padding:.65rem .2rem;font-size:.78rem;border-radius:18px}
+.action-btn span{font-size:1.15rem}
+.synopsis.clamped{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.synopsis-more{background:none;color:#ff8fc7;letter-spacing:.14em;font-size:.82rem;padding:.3rem 0}
+.title-body .btn-continue,.title-body .btn-start{padding:.85rem}
+.rate-card{padding:.85rem 1rem}

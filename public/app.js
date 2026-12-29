@@ -250,7 +250,8 @@ async function renderTitle(id) {
       <div class="shelf-row" id="shelf-row">${['Vou Ler','Lendo','Lido','Dropado'].map(x => `<button type="button" data-shelf="${x}">${x}</button>`).join('')}</div>
     </div>
     <h3 class="synopsis-label">SINOPSE</h3>
-    <p class="synopsis">${esc(m.synopsis || 'Sem sinopse por enquanto.')}</p>
+    <p class="synopsis clamped" id="synopsis-text">${esc(m.synopsis || 'Sem sinopse por enquanto.')}</p>
+    ${(m.synopsis || '').length > 220 ? '<button type="button" class="synopsis-more" id="synopsis-more">VER MAIS</button>' : ''}
     ${me && me.is_admin ? `<p class="admin-actions"><button type="button" class="ghost" id="edit-btn">Editar obra</button> <button type="button" class="danger" id="del-btn">Apagar obra</button></p>` : ''}
     <div id="title-msg"></div>
 
@@ -285,6 +286,12 @@ async function renderTitle(id) {
     <div id="comments">${comments.map(commentHTML).join('') || '<p class="meta">Seja a primeira pessoa a comentar!</p>'}</div>
   </div>`;
 
+  const synMore = document.getElementById('synopsis-more');
+  if (synMore) synMore.onclick = () => {
+    const el = document.getElementById('synopsis-text');
+    const clamped = el.classList.toggle('clamped');
+    synMore.textContent = clamped ? 'VER MAIS' : 'VER MENOS';
+  };
   const msg = t => { const el = document.getElementById('title-msg'); if (el) el.innerHTML = `<p class="notice">${esc(t)}</p>`; };
   document.getElementById('fav-btn').onclick = async () => {
     if (!me) return location.hash = '#/entrar';
