@@ -487,20 +487,20 @@ app.post('/api/manhwas/:id/rate', optionalAuth, requireAuth, async (req, res, ne
 });
 
 function commentShape(c) {
-  return { id: c.id, user_id: c.user_id, user_name: c.user_name, manhwa_id: c.manhwa_id, chapter_id: c.chapter_id, text: c.text, created_at: c.created_at };
+  return { id: c.id, user_id: c.user_id, user_name: c.user_name, user_avatar: c.user_avatar || null, manhwa_id: c.manhwa_id, chapter_id: c.chapter_id, text: c.text, created_at: c.created_at };
 }
 app.post('/api/manhwas/:id/comments', optionalAuth, requireAuth, async (req, res, next) => {
   try {
     const text = String(req.body.text || '').trim().slice(0, 1000);
     if (!text) return res.status(400).json({ error: 'Escreva um comentário.' });
     const info = await run('INSERT INTO comments (user_id, manhwa_id, text) VALUES (?, ?, ?)', [req.user.id, req.params.id, text]);
-    const c = await get('SELECT c.*, u.name AS user_name FROM comments c JOIN users u ON u.id = c.user_id WHERE c.id = ?', [info.lastInsertRowid]);
+    const c = await get('SELECT c.*, u.name AS user_name, u.avatar_url AS user_avatar FROM comments c JOIN users u ON u.id = c.user_id WHERE c.id = ?', [info.lastInsertRowid]);
     res.status(201).json({ comment: commentShape(c) });
   } catch (e) { next(e); }
 });
 app.get('/api/manhwas/:id/comments', async (req, res, next) => {
   try {
-    const rows = await all('SELECT c.*, u.name AS user_name FROM comments c JOIN users u ON u.id = c.user_id WHERE c.manhwa_id = ? AND c.chapter_id IS NULL ORDER BY c.created_at DESC', [req.params.id]);
+    const rows = await all('SELECT c.*, u.name AS user_name, u.avatar_url AS user_avatar FROM comments c JOIN users u ON u.id = c.user_id WHERE c.manhwa_id = ? AND c.chapter_id IS NULL ORDER BY c.created_at DESC', [req.params.id]);
     res.json({ comments: rows.map(commentShape) });
   } catch (e) { next(e); }
 });
@@ -511,13 +511,13 @@ app.post('/api/chapters/:id/comments', optionalAuth, requireAuth, async (req, re
     const text = String(req.body.text || '').trim().slice(0, 1000);
     if (!text) return res.status(400).json({ error: 'Escreva um comentário.' });
     const info = await run('INSERT INTO comments (user_id, manhwa_id, chapter_id, text) VALUES (?, ?, ?, ?)', [req.user.id, chapter.manhwa_id, chapter.id, text]);
-    const c = await get('SELECT c.*, u.name AS user_name FROM comments c JOIN users u ON u.id = c.user_id WHERE c.id = ?', [info.lastInsertRowid]);
+    const c = await get('SELECT c.*, u.name AS user_name, u.avatar_url AS user_avatar FROM comments c JOIN users u ON u.id = c.user_id WHERE c.id = ?', [info.lastInsertRowid]);
     res.status(201).json({ comment: commentShape(c) });
   } catch (e) { next(e); }
 });
 app.get('/api/chapters/:id/comments', async (req, res, next) => {
   try {
-    const rows = await all('SELECT c.*, u.name AS user_name FROM comments c JOIN users u ON u.id = c.user_id WHERE c.chapter_id = ? ORDER BY c.created_at DESC', [req.params.id]);
+    const rows = await all('SELECT c.*, u.name AS user_name, u.avatar_url AS user_avatar FROM comments c JOIN users u ON u.id = c.user_id WHERE c.chapter_id = ? ORDER BY c.created_at DESC', [req.params.id]);
     res.json({ comments: rows.map(commentShape) });
   } catch (e) { next(e); }
 });
