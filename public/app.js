@@ -10,15 +10,24 @@ function headers(json) {
   if (token) h.Authorization = 'Bearer ' + token;
   return h;
 }
+const apiCache = new Map();
 async function api(path, opts = {}) {
+  const method = (opts.method || 'GET').toUpperCase();
+  const cacheable = method === 'GET' && /^\/api\/(home|manhwas|genres)/.test(path);
+  if (cacheable && apiCache.has(path)) {
+    const hit = apiCache.get(path);
+    if (Date.now() - hit.at < 60000) return hit.data;
+  }
   const res = await fetch(path, { ...opts, headers: { ...headers(opts.json !== false), ...(opts.headers || {}) } });
   let data = {};
   try { data = await res.json(); } catch { /* sem JSON */ }
   if (!res.ok) throw new Error(data.error || ('Erro ' + res.status));
+  if (cacheable) apiCache.set(path, { at: Date.now(), data });
+  if (method !== 'GET') apiCache.clear();
   return data;
 }
 function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
-function coverImg(m) { return m.cover_url ? esc(m.cover_url) : 'https://placehold.co/300x420/2d1d40/c9a7ff?text=Lua+Toon'; }
+function coverImg(m) { if (!m.cover_url) return 'https://placehold.co/300x420/2d1d40/c9a7ff?text=Lua+Toon'; const u = String(m.cover_url); return esc(u.startsWith('/img/') ? u + '?w=700' : u); }
 function starLine(m) { return m.avg_rating ? `<span class="stars">★ ${m.avg_rating}</span> <span class="meta">(${m.rating_count})</span>` : '<span class="meta">Sem avaliação ainda</span>'; }
 function cardHTML(m) {
   return `<article class="card">
@@ -398,6 +407,7 @@ async function renderReader(manhwaId, chapterId) {
     <div class="reader-pages" id="reader-pages">${ch.pages.length ? ch.pages.map((pg, i) => `<img src="${esc(pg.image_url)}${String(pg.image_url).startsWith('/img/') ? '?w=1080' : ''}" alt="Página ${i + 1} do capítulo ${ch.number}" loading="${i < 2 ? 'eager' : 'lazy'}" data-page="${i + 1}">`).join('') : '<div class="empty">Este capítulo ainda não tem páginas.</div>'}</div>
     <div class="reader-end">
       ${d.next ? `<a href="#/ler/${manhwaId}/${d.next.id}"><button type="button" class="btn-continue">🌙 Próximo capítulo · Cap. ${d.next.number}</button></a>` : '<p class="meta" style="text-align:center">Você chegou ao último capítulo por enquanto. 🌙</p>'}
+      <a href="#/obra/${manhwaId}"><button type="button" class="btn-start">← Voltar para a obra</button></a>
     </div>
     <h2 class="section-title">Comentários do capítulo</h2>
     <div>${comments.comments.map(c => `<div class="comment"><strong>${esc(c.user_name)}</strong> <small>${relTime(c.created_at)}</small><p>${esc(c.text)}</p></div>`).join('') || '<p class="meta">Nenhum comentário ainda.</p>'}</div>
@@ -569,6 +579,7 @@ async function route() {
   const hash = location.hash || '#/';
   const [path] = hash.slice(2).split('?');
   const parts = path.split('/').filter(Boolean);
+  document.body.classList.toggle('reader-mode', parts[0] === 'ler');
   try {
     if (parts.length === 0) await renderHome();
     else if (parts[0] === 'biblioteca') await renderLibrary();

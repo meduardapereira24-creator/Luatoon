@@ -191,3 +191,6 @@ body.reader-ui-hidden .reader-bottom{opacity:0;pointer-events:none}
 .synopsis-more{background:none;color:#ff8fc7;letter-spacing:.14em;font-size:.82rem;padding:.3rem 0}
 .title-body .btn-continue,.title-body .btn-start{padding:.85rem}
 .rate-card{padding:.85rem 1rem}
+body.reader-mode .topbar{display:none}
+body.reader-mode .reader-top{top:14px}
+body.reader-mode .container{padding-top:0}
