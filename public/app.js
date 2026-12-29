@@ -217,6 +217,7 @@ async function renderTitle(id) {
         <span class="meta">Cap. ${c.number} · ${fmtDate(c.created_at)} · ${c.page_count} páginas</span>
       </a>
       ${String(c.id) === newestId ? '<span class="badge-new">NOVO</span>' : ''}
+      ${me && me.is_admin ? `<button type="button" class="danger" data-del-chapter="${c.id}">Apagar</button>` : ''}
     </li>`;
 
   const commentHTML = c => `
@@ -246,7 +247,7 @@ async function renderTitle(id) {
     </div>
     <div class="rate-card">
       <div class="rate-top"><strong>Sua nota</strong><span id="rate-box">${[1,2,3,4,5].map(n => `<button type="button" class="star-btn" data-star="${n}" title="${n} estrelas">${n <= (m.user_rating || 0) ? '★' : '☆'}</button>`).join('')}</span></div>
-      <div class="shelf-row" id="shelf-row">${['Vou Ler','Lendo','Leu tudo','Dropado'].map(x => `<button type="button" data-shelf="${x}">${x}</button>`).join('')}</div>
+      <div class="shelf-row" id="shelf-row">${['Vou Ler','Lendo','Lido','Dropado'].map(x => `<button type="button" data-shelf="${x}">${x}</button>`).join('')}</div>
     </div>
     <h3 class="synopsis-label">SINOPSE</h3>
     <p class="synopsis">${esc(m.synopsis || 'Sem sinopse por enquanto.')}</p>
@@ -317,7 +318,13 @@ async function renderTitle(id) {
     document.getElementById('chapter-list').innerHTML = list.map(chapterRow).join('') || '<li class="empty">Nenhum capítulo encontrado.</li>';
     document.getElementById('chapter-sort').textContent = recentFirst ? '↓↑ Recentes' : '↑↓ Antigos';
   };
-  document.getElementById('chapter-list').addEventListener('click', e => {
+  document.getElementById('chapter-list').addEventListener('click', async e => {
+    const delBtn = e.target.closest('[data-del-chapter]');
+    if (delBtn) {
+      if (!confirm('Apagar este capítulo? Depois você posta de novo na ordem certa.')) return;
+      try { await api('/api/chapters/' + delBtn.dataset.delChapter, { method: 'DELETE' }); route(); } catch (err) { msg(err.message); }
+      return;
+    }
     const btn = e.target.closest('[data-read-toggle]');
     if (!btn) return;
     const cid = String(btn.dataset.readToggle);
@@ -367,25 +374,67 @@ async function renderTitle(id) {
 async function renderReader(manhwaId, chapterId) {
   const d = await api(`/api/manhwas/${manhwaId}/chapters/${chapterId}`);
   const ch = d.chapter;
-  const manhwa = await api('/api/manhwas/' + manhwaId).then(r => r.manhwa);
+  const titleData = await api('/api/manhwas/' + manhwaId);
+  const manhwa = titleData.manhwa;
   const comments = await api('/api/chapters/' + chapterId + '/comments');
   try { const read = JSON.parse(localStorage.getItem('lua-toon-read') || '[]'); if (!read.includes(String(chapterId))) { read.push(String(chapterId)); localStorage.setItem('lua-toon-read', JSON.stringify(read)); } } catch {}
   if (me) { api(`/api/reading/${manhwaId}/${chapterId}`, { method: 'POST' }).catch(() => {}); }
   app.innerHTML = `
-    <p><a href="#/obra/${manhwaId}">← ${esc(manhwa.title)}</a></p>
-    <h1 class="section-title">Capítulo ${ch.number}${ch.title ? ' — ' + esc(ch.title) : ''}</h1>
-    <div class="reader-nav">
-      ${d.prev ? `<a href="#/ler/${manhwaId}/${d.prev.id}"><button type="button">← Capítulo ${d.prev.number}</button></a>` : '<span></span>'}
-      ${d.next ? `<a href="#/ler/${manhwaId}/${d.next.id}"><button type="button">Próximo capítulo ${d.next.number} →</button></a>` : '<span></span>'}
+    <div class="reader-top" id="reader-ui-top">
+      <a class="reader-icon" href="#/obra/${manhwaId}" aria-label="Voltar para a obra">←</a>
+      <div class="reader-top-info">
+        <strong>${esc(manhwa.title)}</strong>
+        <span>Cap. ${ch.number}${ch.title ? ' — ' + esc(ch.title) : ''}</span>
+      </div>
+      <a class="reader-icon" href="#/" aria-label="Início">⌂</a>
     </div>
-    <div class="reader">${ch.pages.length ? ch.pages.map(p => `<img src="${esc(p.image_url)}" alt="Página do capítulo ${ch.number}" loading="lazy">`).join('') : '<div class="empty">Este capítulo ainda não tem páginas.</div>'}</div>
-    <div class="reader-nav">
-      ${d.prev ? `<a href="#/ler/${manhwaId}/${d.prev.id}"><button type="button">← Capítulo ${d.prev.number}</button></a>` : '<span></span>'}
-      ${d.next ? `<a href="#/ler/${manhwaId}/${d.next.id}"><button type="button">Próximo capítulo ${d.next.number} →</button></a>` : '<span></span>'}
+    <div class="reader-pages" id="reader-pages">${ch.pages.length ? ch.pages.map((pg, i) => `<img src="${esc(pg.image_url)}" alt="Página ${i + 1} do capítulo ${ch.number}" loading="${i < 2 ? 'eager' : 'lazy'}" data-page="${i + 1}">`).join('') : '<div class="empty">Este capítulo ainda não tem páginas.</div>'}</div>
+    <div class="reader-end">
+      ${d.next ? `<a href="#/ler/${manhwaId}/${d.next.id}"><button type="button" class="btn-continue">🌙 Próximo capítulo · Cap. ${d.next.number}</button></a>` : '<p class="meta" style="text-align:center">Você chegou ao último capítulo por enquanto. 🌙</p>'}
     </div>
     <h2 class="section-title">Comentários do capítulo</h2>
-    <div>${comments.comments.map(c => `<div class="comment"><strong>${esc(c.user_name)}</strong> <small>${esc(c.created_at)}</small><p>${esc(c.text)}</p></div>`).join('') || '<p class="meta">Nenhum comentário ainda.</p>'}</div>
-    ${me ? `<form id="ch-comment-form"><label>Comente este capítulo <textarea name="text" required maxlength="1000"></textarea></label><p><button type="submit">Comentar</button></p></form>` : '<p class="meta"><a href="#/entrar">Entre na sua conta</a> para comentar.</p>'}`;
+    <div>${comments.comments.map(c => `<div class="comment"><strong>${esc(c.user_name)}</strong> <small>${relTime(c.created_at)}</small><p>${esc(c.text)}</p></div>`).join('') || '<p class="meta">Nenhum comentário ainda.</p>'}</div>
+    ${me ? `<form id="ch-comment-form"><label>Comente este capítulo <textarea name="text" required maxlength="1000"></textarea></label><p><button type="submit">Comentar</button></p></form>` : '<p class="meta"><a href="#/entrar">Entre na sua conta</a> para comentar.</p>'}
+    <div class="reader-page-badge" id="reader-page-badge">💬 pág. 1</div>
+    <nav class="reader-bottom" id="reader-ui-bottom">
+      <button type="button" id="reader-top-btn" aria-label="Voltar ao topo">↑</button>
+      ${d.prev ? `<a href="#/ler/${manhwaId}/${d.prev.id}" aria-label="Capítulo anterior">‹</a>` : '<span class="reader-disabled">‹</span>'}
+      <button type="button" class="reader-eye" id="reader-eye" aria-label="Esconder barras">◉</button>
+      ${d.next ? `<a href="#/ler/${manhwaId}/${d.next.id}" aria-label="Próximo capítulo">›</a>` : '<span class="reader-disabled">›</span>'}
+      <button type="button" id="reader-fav" aria-label="Favoritar obra">${manhwa.is_favorite ? '♥' : '♡'}</button>
+      <button type="button" id="reader-menu" aria-label="Lista de capítulos">☰</button>
+    </nav>
+    <div class="reader-chapters" id="reader-chapters" hidden>
+      <div class="reader-chapters-card">
+        <div class="reader-chapters-head"><strong>Capítulos</strong><button type="button" id="reader-chapters-close">✕</button></div>
+        ${[...titleData.chapters].sort((a, b) => b.number - a.number).map(c => `<a class="reader-chapter-link${String(c.id) === String(chapterId) ? ' current' : ''}" href="#/ler/${manhwaId}/${c.id}">Capítulo ${c.number}${c.title ? ' — ' + esc(c.title) : ''}<span>${c.page_count} págs.</span></a>`).join('')}
+      </div>
+    </div>`;
+  document.getElementById('reader-top-btn').onclick = () => window.scrollTo({ top: 0, behavior: 'smooth' });
+  const eye = document.getElementById('reader-eye');
+  eye.onclick = () => {
+    const hidden = document.body.classList.toggle('reader-ui-hidden');
+    eye.textContent = hidden ? '◎' : '◉';
+  };
+  document.getElementById('reader-fav').onclick = async e => {
+    if (!me) return location.hash = '#/entrar';
+    try { const r = await api(`/api/manhwas/${manhwaId}/favorite`, { method: 'POST' }); e.currentTarget.textContent = r.favorited ? '♥' : '♡'; } catch {}
+  };
+  const menu = document.getElementById('reader-chapters');
+  document.getElementById('reader-menu').onclick = () => { menu.hidden = false; };
+  document.getElementById('reader-chapters-close').onclick = () => { menu.hidden = true; };
+  menu.addEventListener('click', e => { if (e.target === menu) menu.hidden = true; });
+  const badge = document.getElementById('reader-page-badge');
+  const imgs = [...document.querySelectorAll('#reader-pages img')];
+  const onScroll = () => {
+    if (!document.body.contains(badge)) { window.removeEventListener('scroll', onScroll); return; }
+    const mid = window.innerHeight * 0.45;
+    let current = 1;
+    imgs.forEach((img, i) => { if (img.getBoundingClientRect().top <= mid) current = i + 1; });
+    badge.textContent = '💬 pág. ' + current;
+  };
+  window.addEventListener('scroll', onScroll, { passive: true });
+  onScroll();
   const f = document.getElementById('ch-comment-form');
   if (f) f.onsubmit = async e => {
     e.preventDefault();
@@ -502,6 +551,7 @@ async function renderAdmin() {
 
 let routeSeq = 0;
 async function route() {
+  document.body.classList.remove('reader-ui-hidden');
   const mySeq = ++routeSeq;
   renderAuthArea();
   const hash = location.hash || '#/';
