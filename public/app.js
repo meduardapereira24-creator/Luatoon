@@ -107,8 +107,9 @@ document.addEventListener('click', async e => {
 
 function topCardHTML(m) {
   return `<article class="top-card">
-    <a class="top-cover" href="#/obra/${m.id}"><img class="${adultClass(m).trim()}" src="${coverImg(m)}" alt="Capa de ${esc(m.title)}" loading="lazy">
-    ${m.is_adult ? '<span class="top-adult">+18</span>' : ''}</a>
+    <div class="top-cover"><a href="#/obra/${m.id}"><img class="${adultClass(m).trim()}" src="${coverImg(m)}" alt="Capa de ${esc(m.title)}" loading="lazy"></a>
+    <button type="button" class="fav-heart${m.is_favorite ? ' active' : ''}" data-fav="${m.id}" aria-label="Favoritar ${esc(m.title)}">${m.is_favorite ? '♥' : '♡'}</button>
+    ${m.is_adult ? '<span class="top-adult">+18</span>' : ''}</div>
     <h3><a href="#/obra/${m.id}">${esc(m.title)}</a></h3>
     <div class="top-rating"><span class="stars">★</span> ${m.avg_rating || '—'}${m.rating_count ? ` <span class="meta">(${m.rating_count})</span>` : ''}</div>
   </article>`;
@@ -134,7 +135,7 @@ async function renderHome() {
           ${(m.genres || []).length ? `<div class="carousel-genres">${m.genres.slice(0, 4).map(g => `<span>${esc(g)}</span>`).join('')}</div>` : ''}
           <p class="carousel-synopsis">${esc(m.synopsis || 'Leitura sob a luz da lua. Romance, drama e fantasia para ler com carinho.')}</p>
           <div class="carousel-actions">
-            <a href="#/obra/${m.id}"><button type="button" class="carousel-read">📖 Ler agora</button></a>
+            <a href="#/obra/${m.id}"><button type="button" class="carousel-read">Ler agora</button></a>
             <button type="button" class="carousel-fav${m.is_favorite ? ' active' : ''}" data-fav="${m.id}" aria-label="Favoritar ${esc(m.title)}">${m.is_favorite ? '♥' : '♡'}</button>
           </div>
         </div>
@@ -184,6 +185,18 @@ async function renderHome() {
       if (Math.abs(dx) > 40) { show(current + (dx < 0 ? 1 : -1)); restart(); }
       startX = null;
     }, { passive: true });
+    // Arrastar com o mouse no PC também passa pro lado
+    let dragX = null, dragged = false;
+    carousel.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') { dragX = e.clientX; dragged = false; } });
+    carousel.addEventListener('pointerup', e => {
+      if (dragX === null) return;
+      const dx = e.clientX - dragX;
+      if (Math.abs(dx) > 40) { show(current + (dx < 0 ? 1 : -1)); restart(); dragged = true; }
+      dragX = null;
+    });
+    carousel.addEventListener('click', e => { if (dragged) { e.preventDefault(); e.stopPropagation(); dragged = false; } }, true);
+    carousel.addEventListener('mouseenter', () => clearInterval(timer));
+    carousel.addEventListener('mouseleave', restart);
     restart();
   }
 }
