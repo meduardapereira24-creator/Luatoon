@@ -236,8 +236,8 @@ async function renderTitle(id) {
     <p class="title-meta">▦ ${d.chapters.length} capítulos &nbsp; <span class="stars">★</span> ${m.avg_rating || '—'} <span class="meta">(${m.rating_count || 0})</span> &nbsp; <span class="meta">${esc(m.status)}</span></p>
     <h1 class="title-name">${esc(m.title)}</h1>
     <p class="genre-row">${(m.genres || []).map(g => `<span class="genre-pill">${esc(g)}</span>`).join('')}</p>
-    ${continueCh ? `<a href="#/ler/${m.id}/${continueCh.id}"><button type="button" class="btn-continue">⚡ Continuar · Cap. ${continueCh.number}</button></a>` : ''}
-    ${first ? `<a href="#/ler/${m.id}/${first.id}"><button type="button" class="btn-start">Começar do início</button></a>` : '<div class="empty">Nenhum capítulo publicado ainda.</div>'}
+    ${continueCh ? `<a href="#/ler/${m.id}/${continueCh.id}"><button type="button" class="btn-continue">🌙 Continuar · Cap. ${continueCh.number}</button></a>` : ''}
+    ${first ? `<a href="#/ler/${m.id}/${first.id}"><button type="button" class="btn-start">✦ Começar do início</button></a>` : '<div class="empty">Nenhum capítulo publicado ainda.</div>'}
     <div class="action-grid">
       <button type="button" class="action-btn${m.is_favorite ? ' active' : ''}" id="fav-btn"><span>${m.is_favorite ? '♥' : '♡'}</span>${m.is_favorite ? 'Favoritado' : 'Favoritar'}</button>
       <button type="button" class="action-btn" id="share-btn"><span>⤴</span>Compartilhar</button>

@@ -132,3 +132,27 @@ h1,h2.section-title{font-family:Georgia,"Times New Roman",serif;font-style:itali
 @media (max-width:520px){.action-grid{grid-template-columns:repeat(2,1fr)}.chapter-thumb img{width:48px;height:48px}}
 button.chapter-check{padding:0;background:transparent;cursor:pointer}
 button.chapter-check.done{background:var(--lilac)}
+
+/* Identidade própria do Lua Toon na página da obra */
+.title-hero{position:relative;background-blend-mode:multiply}
+.title-hero::before{content:"✦  ·  ☾  ·  ✦";position:absolute;top:1rem;left:0;right:0;text-align:center;color:rgba(255,214,245,.85);letter-spacing:.6rem;font-size:.9rem}
+.title-cover{width:min(300px,76vw);border:4px solid rgba(255,143,199,.55);border-radius:28px 28px 28px 8px;box-shadow:0 18px 50px rgba(122,46,109,.55),0 0 0 8px rgba(201,167,255,.12)}
+.title-meta{text-align:center}
+.title-name{text-align:center;font-style:normal;letter-spacing:.01em;background:linear-gradient(90deg,#fff,#ffd6f5 55%,#c9a7ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.genre-row{justify-content:center}
+.genre-pill{background:rgba(255,143,199,.12);border-color:rgba(255,143,199,.45);color:#ffb7dc}
+.btn-continue{background:linear-gradient(90deg,#c9a7ff,#ff8fc7);color:#2a0f33;box-shadow:0 10px 28px rgba(255,143,199,.35)}
+.btn-start{background:transparent;border:2px solid var(--lilac);color:var(--lilac)}
+.action-btn{border-radius:22px 22px 22px 8px;background:linear-gradient(160deg,#2d1d40,#241633)}
+.action-btn.active{color:#ff8fc7;border-color:#ff8fc7;background:rgba(255,143,199,.12)}
+.rate-card{border:1px solid rgba(201,167,255,.45);border-radius:24px 24px 24px 8px;background:linear-gradient(160deg,#2d1d40,#20122f)}
+.shelf-row button.active{background:linear-gradient(90deg,#c9a7ff,#ff8fc7);color:#2a0f33;font-weight:800}
+.synopsis-label{color:#ff8fc7}
+.chapter-list2{background:transparent;border:0;overflow:visible;display:flex;flex-direction:column;gap:.6rem}
+.chapter-row{background:#241633;border:1px solid var(--line);border-radius:20px 20px 20px 8px}
+.chapter-row:last-child{border-bottom:1px solid var(--line)}
+.chapter-thumb img{border-radius:14px 14px 14px 4px}
+.badge-new{background:linear-gradient(90deg,#c9a7ff,#ff8fc7);color:#2a0f33}
+.comment-tabs button.active{background:linear-gradient(90deg,#c9a7ff,#ff8fc7);color:#2a0f33;font-weight:800}
+.comment-card,.comment-form{border-radius:22px 22px 22px 8px}
+.comment-name{color:#ff8fc7}
