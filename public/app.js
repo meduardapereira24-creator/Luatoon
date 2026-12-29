@@ -28,11 +28,32 @@ async function api(path, opts = {}) {
 }
 function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 function coverImg(m) { if (!m.cover_url) return 'https://placehold.co/300x420/2d1d40/c9a7ff?text=Lua+Toon'; const u = String(m.cover_url); return esc(u.startsWith('/img/') ? u + '?w=700' : u); }
+function adultClass(m) { return m && m.is_adult ? ' adult-cover' : ''; }
+// Olhinho de borrar capas +18 (preferência guardada no navegador; padrão: borrado)
+let blurAdult = localStorage.getItem('lua-toon-blur-adult') !== '0';
+function applyBlurAdult() {
+  document.body.classList.toggle('blur-adult', blurAdult);
+  const btn = document.getElementById('adult-blur-btn');
+  if (btn) {
+    btn.textContent = blurAdult ? '🙈' : '👁';
+    btn.classList.toggle('active', blurAdult);
+    btn.title = blurAdult ? 'Capas +18 borradas — clique para mostrar' : 'Borrar capas +18';
+    btn.setAttribute('aria-label', btn.title);
+    btn.setAttribute('aria-pressed', String(blurAdult));
+  }
+}
+const adultBlurBtn = document.getElementById('adult-blur-btn');
+if (adultBlurBtn) adultBlurBtn.onclick = () => {
+  blurAdult = !blurAdult;
+  localStorage.setItem('lua-toon-blur-adult', blurAdult ? '1' : '0');
+  applyBlurAdult();
+};
+applyBlurAdult();
 function starLine(m) { return m.avg_rating ? `<span class="stars">★ ${m.avg_rating}</span> <span class="meta">(${m.rating_count})</span>` : '<span class="meta">Sem avaliação ainda</span>'; }
 function cardHTML(m) {
   return `<article class="card">
     <div class="card-cover">
-      <a href="#/obra/${m.id}"><img src="${coverImg(m)}" alt="Capa de ${esc(m.title)}" loading="lazy"></a>
+      <a href="#/obra/${m.id}"><img class="${adultClass(m).trim()}" src="${coverImg(m)}" alt="Capa de ${esc(m.title)}" loading="lazy"></a>
       <button type="button" class="fav-heart${m.is_favorite ? ' active' : ''}" data-fav="${m.id}" aria-label="Favoritar ${esc(m.title)}">${m.is_favorite ? '♥' : '♡'}</button>
     </div>
     <div class="card-body">
@@ -60,7 +81,8 @@ function renderAuthArea() {
       <button type="button" id="logout-btn">Sair</button>`;
     document.getElementById('logout-btn').onclick = () => { setToken(null, null); location.hash = '#/'; route(); };
   } else {
-    authArea.innerHTML = `<a href="#/entrar"><button type="button">Entrar / Criar conta</button></a>`;
+    authArea.innerHTML = `<button type="button" id="open-auth-btn">Entrar / Criar conta</button>`;
+    document.getElementById('open-auth-btn').onclick = () => openAuthModal('entrar');
   }
 }
 document.getElementById('search-btn').onclick = () => {
@@ -83,7 +105,7 @@ document.addEventListener('click', async e => {
 
 function topCardHTML(m, rank) {
   return `<article class="top-card">
-    <a class="top-cover" href="#/obra/${m.id}"><img src="${coverImg(m)}" alt="Capa de ${esc(m.title)}" loading="lazy">
+    <a class="top-cover" href="#/obra/${m.id}"><img class="${adultClass(m).trim()}" src="${coverImg(m)}" alt="Capa de ${esc(m.title)}" loading="lazy">
     <span class="top-rank">${rank}</span>${m.is_adult ? '<span class="top-adult">+18</span>' : ''}</a>
     <h3><a href="#/obra/${m.id}">${esc(m.title)}</a></h3>
     <div class="top-rating"><span class="stars">★</span> ${m.avg_rating || '—'}${m.rating_count ? ` <span class="meta">(${m.rating_count})</span>` : ''}</div>
@@ -102,7 +124,7 @@ async function renderHome() {
   app.innerHTML = `
     ${slides.length ? `<section class="carousel" id="home-carousel">
       ${slides.map((m, i) => `<div class="carousel-slide${i === 0 ? ' active' : ''}">
-        <div class="carousel-bg" style="background-image:url('${coverImg(m)}')"></div>
+        <div class="carousel-bg${adultClass(m)}" style="background-image:url('${coverImg(m)}')"></div>
         <div class="carousel-shade"></div>
         <div class="carousel-content">
           <div class="carousel-badges"><span class="carousel-badge">${m.chapter_count || 0} caps</span>${m.avg_rating ? `<span class="carousel-stars">★ ${m.avg_rating}</span>` : ''}${m.is_adult ? '<span class="carousel-badge adult">+18</span>' : ''}</div>
@@ -129,7 +151,7 @@ async function renderHome() {
       const cap = it.chapter ? it.chapter.number : 0;
       const pct = total ? Math.min(100, Math.round(cap / total * 100)) : 0;
       return `<div class="continue-card">
-        <img src="${coverImg(it.manhwa)}" alt="${esc(it.manhwa.title)}">
+        <img class="${adultClass(it.manhwa).trim()}" src="${coverImg(it.manhwa)}" alt="${esc(it.manhwa.title)}">
         <div class="continue-info">
           <h3>${esc(it.manhwa.title)}</h3>
           <p class="meta">Cap. ${cap} de ${total} <span class="tag">${esc(it.manhwa.status)}</span></p>
@@ -505,42 +527,118 @@ async function renderFavorites() {
     ${recs.manhwas.length ? `<div class="grid">${recs.manhwas.map(cardHTML).join('')}</div>` : '<p class="meta">Sem recomendações por enquanto.</p>'}`;
 }
 
-function renderAuth() {
-  app.innerHTML = `
-    <h1 class="section-title">Entrar ou criar conta</h1>
-    <div class="form-card">
-      <form id="login-form">
-        <h3>Entrar</h3>
-        <label>E-mail <input name="email" type="email" required></label>
-        <label>Senha <input name="password" type="password" required></label>
-        <p><button type="submit">Entrar</button></p>
+// ---------- Modal de entrar / cadastrar ----------
+let authModalEl = null;
+function buildAuthModal() {
+  if (authModalEl) return authModalEl;
+  const wrap = document.createElement('div');
+  wrap.className = 'auth-modal-backdrop';
+  wrap.hidden = true;
+  wrap.innerHTML = `
+    <div class="auth-modal" role="dialog" aria-modal="true" aria-label="Entrar ou criar conta">
+      <button type="button" class="auth-close" aria-label="Fechar">✕</button>
+      <div class="auth-brand"><img src="/mascote.png" alt="" class="auth-mascote" onerror="this.remove()"><span>Lua Toon</span></div>
+      <div class="auth-tabs" role="tablist">
+        <button type="button" class="auth-tab" data-tab="entrar" role="tab">ENTRAR</button>
+        <button type="button" class="auth-tab" data-tab="cadastrar" role="tab">CADASTRAR</button>
+      </div>
+      <form id="modal-login-form" class="auth-form" data-pane="entrar" novalidate>
+        <h2 class="auth-title">Bem-vinda de volta 🌹</h2>
+        <p class="auth-sub">Entre para continuar lendo</p>
+        <input name="email" type="email" placeholder="Email" autocomplete="email" required>
+        <div class="auth-pass"><input name="password" type="password" placeholder="Senha" autocomplete="current-password" required><button type="button" class="auth-eye" aria-label="Mostrar senha">👁</button></div>
+        <div class="auth-error" hidden></div>
+        <button type="submit" class="auth-submit">Entrar</button>
+        <p class="auth-switch">Ainda não tem conta? <button type="button" data-goto="cadastrar">Cadastre-se</button></p>
       </form>
-      <hr>
-      <form id="register-form">
-        <h3>Criar conta</h3>
-        <label>Nome <input name="name" type="text" required></label>
-        <label>E-mail <input name="email" type="email" required></label>
-        <label>Data de nascimento <input name="birth_date" type="date" required></label>
-        <label>Senha (mínimo 6 caracteres) <input name="password" type="password" minlength="6" required></label>
-        <p><button type="submit">Criar minha conta</button></p>
+      <form id="modal-register-form" class="auth-form" data-pane="cadastrar" novalidate>
+        <h2 class="auth-title">Crie sua conta 🌙</h2>
+        <p class="auth-sub">Leitura sob a luz da lua</p>
+        <input name="name" type="text" placeholder="Nome" autocomplete="name" required>
+        <input name="email" type="email" placeholder="Email" autocomplete="email" required>
+        <div class="auth-pass"><input name="password" type="password" placeholder="Senha (mínimo 6 caracteres)" autocomplete="new-password" minlength="6" required><button type="button" class="auth-eye" aria-label="Mostrar senha">👁</button></div>
+        <label class="auth-birth">Data de nascimento <input name="birth_date" type="date" required></label>
+        <div class="auth-error" hidden></div>
+        <button type="submit" class="auth-submit">Cadastrar</button>
+        <p class="auth-switch">Já tem conta? <button type="button" data-goto="entrar">Entre</button></p>
       </form>
-      <div id="auth-msg"></div>
-      <p class="meta">A primeira conta criada no site vira administradora e pode postar manhwas.</p>
     </div>`;
-  const msg = t => { document.getElementById('auth-msg').innerHTML = `<p class="notice">${esc(t)}</p>`; };
-  const err = t => { document.getElementById('auth-msg').innerHTML = `<p class="error">${esc(t)}</p>`; };
-  document.getElementById('login-form').onsubmit = async e => {
-    e.preventDefault();
-    const fd = new FormData(e.target);
-    try { const d = await api('/api/auth/login', { method: 'POST', json: true, body: JSON.stringify({ email: fd.get('email'), password: fd.get('password') }) }); setToken(d.token, d.user); msg('Bem-vinda de volta, ' + d.user.name + '! 🌙'); location.hash = '#/'; route(); }
-    catch (e2) { err(e2.message); }
+  document.body.appendChild(wrap);
+  authModalEl = wrap;
+  wrap.querySelector('.auth-close').onclick = closeAuthModal;
+  wrap.addEventListener('click', e => { if (e.target === wrap) closeAuthModal(); });
+  wrap.querySelectorAll('.auth-tab').forEach(t => t.onclick = () => switchAuthTab(t.dataset.tab));
+  wrap.querySelectorAll('[data-goto]').forEach(b => b.onclick = () => switchAuthTab(b.dataset.goto));
+  wrap.querySelectorAll('.auth-eye').forEach(eye => eye.onclick = () => {
+    const input = eye.parentElement.querySelector('input');
+    const show = input.type === 'password';
+    input.type = show ? 'text' : 'password';
+    eye.textContent = show ? '🙈' : '👁';
+    eye.setAttribute('aria-label', show ? 'Ocultar senha' : 'Mostrar senha');
+  });
+  const showErr = (form, text) => { const el = form.querySelector('.auth-error'); el.textContent = text; el.hidden = !text; };
+  const done = () => {
+    closeAuthModal();
+    if ((location.hash || '').startsWith('#/entrar')) location.hash = '#/';
+    else route();
   };
-  document.getElementById('register-form').onsubmit = async e => {
+  wrap.querySelector('#modal-login-form').onsubmit = async e => {
     e.preventDefault();
-    const fd = new FormData(e.target);
-    try { const d = await api('/api/auth/register', { method: 'POST', json: true, body: JSON.stringify({ name: fd.get('name'), email: fd.get('email'), password: fd.get('password'), birth_date: fd.get('birth_date') }) }); setToken(d.token, d.user); msg('Conta criada! 🌙'); location.hash = '#/'; route(); }
-    catch (e2) { err(e2.message); }
+    const form = e.target;
+    if (!form.reportValidity()) return;
+    const fd = new FormData(form);
+    showErr(form, '');
+    try {
+      const d = await api('/api/auth/login', { method: 'POST', json: true, body: JSON.stringify({ email: fd.get('email'), password: fd.get('password') }) });
+      setToken(d.token, d.user); form.reset(); done();
+    } catch (e2) { showErr(form, e2.message); }
   };
+  wrap.querySelector('#modal-register-form').onsubmit = async e => {
+    e.preventDefault();
+    const form = e.target;
+    if (!form.reportValidity()) return;
+    const fd = new FormData(form);
+    showErr(form, '');
+    try {
+      const d = await api('/api/auth/register', { method: 'POST', json: true, body: JSON.stringify({ name: fd.get('name'), email: fd.get('email'), password: fd.get('password'), birth_date: fd.get('birth_date') }) });
+      setToken(d.token, d.user); form.reset(); done();
+    } catch (e2) { showErr(form, e2.message); }
+  };
+  return wrap;
+}
+function switchAuthTab(tab) {
+  const wrap = buildAuthModal();
+  wrap.querySelectorAll('.auth-tab').forEach(t => {
+    const active = t.dataset.tab === tab;
+    t.classList.toggle('active', active);
+    t.setAttribute('aria-selected', active ? 'true' : 'false');
+  });
+  wrap.querySelectorAll('.auth-form').forEach(f => { f.hidden = f.dataset.pane !== tab; });
+}
+function openAuthModal(tab = 'entrar') {
+  const wrap = buildAuthModal();
+  switchAuthTab(tab);
+  wrap.hidden = false;
+  document.body.classList.add('auth-open');
+  const first = wrap.querySelector(`.auth-form[data-pane="${tab}"] input`);
+  if (first) setTimeout(() => first.focus(), 50);
+}
+function closeAuthModal() {
+  if (!authModalEl) return;
+  authModalEl.hidden = true;
+  document.body.classList.remove('auth-open');
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeAuthModal(); });
+document.addEventListener('click', e => {
+  const link = e.target.closest('a[href="#/entrar"]');
+  if (!link) return;
+  e.preventDefault();
+  openAuthModal('entrar');
+});
+
+async function renderAuth() {
+  await renderHome();
+  openAuthModal('entrar');
 }
 
 async function renderProfile() {
