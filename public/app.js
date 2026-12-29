@@ -154,7 +154,9 @@ async function renderLibrary() {
       sort: document.getElementById('f-sort').value,
     });
     const d = await api('/api/manhwas?' + qs.toString());
-    document.getElementById('lib-results').innerHTML = d.manhwas.length
+    const results = document.getElementById('lib-results');
+    if (!results) return;
+    results.innerHTML = d.manhwas.length
       ? `<div class="grid">${d.manhwas.map(cardHTML).join('')}</div>`
       : '<div class="empty">Nenhum manhwa encontrado com esses filtros.</div>';
   };
@@ -162,28 +164,102 @@ async function renderLibrary() {
   await load();
 }
 
+function fmtDate(s) {
+  if (!s) return '';
+  const d = new Date(String(s).replace(' ', 'T') + 'Z');
+  if (isNaN(d)) return esc(s);
+  const diff = Date.now() - d.getTime();
+  const h = Math.floor(diff / 3600000);
+  if (h < 1) return 'agora';
+  if (h < 24) return h + ' h';
+  const days = Math.floor(h / 24);
+  if (days < 7) return days + ' d';
+  return d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+}
+function relTime(s) {
+  if (!s) return '';
+  const d = new Date(String(s).replace(' ', 'T') + 'Z');
+  if (isNaN(d)) return esc(s);
+  const diff = Date.now() - d.getTime();
+  const min = Math.floor(diff / 60000);
+  if (min < 1) return 'agora';
+  if (min < 60) return 'há ' + min + ' min';
+  const h = Math.floor(min / 60);
+  if (h < 24) return 'há ' + h + ' h';
+  const days = Math.floor(h / 24);
+  if (days === 1) return 'há um dia';
+  if (days < 30) return 'há ' + days + ' dias';
+  return d.toLocaleDateString('pt-BR');
+}
+
 async function renderTitle(id) {
   const d = await api('/api/manhwas/' + id);
   const m = d.manhwa;
-  const comments = await api('/api/manhwas/' + id + '/comments');
-  app.innerHTML = `
-    <div class="row">
-      <img class="cover" src="${coverImg(m)}" alt="Capa de ${esc(m.title)}">
-      <div class="detail">
-        <h1 class="section-title" style="margin-top:0">${esc(m.title)}</h1>
-        <p><strong>Status:</strong> ${esc(m.status)}</p>
-        <p>${starLine(m)} · ♥ ${m.favorite_count} favoritos · ${d.chapters.length} capítulos</p>
-        <p>${(m.genres || []).map(g => `<span class="tag">${esc(g)}</span>`).join('')}</p>
-        <p>${esc(m.synopsis || 'Sem sinopse por enquanto.')}</p>
-        <p>
-          <button type="button" id="fav-btn">${m.is_favorite ? '♥ Favoritado' : '♡ Favoritar'}</button>
-          <span id="rate-box">${[1, 2, 3, 4, 5].map(n => `<button type="button" class="star-btn" data-star="${n}" title="${n} estrelas">${n <= (m.user_rating || 0) ? '★' : '☆'}</button>`).join('')}</span>
-        </p>
-        ${me && me.is_admin ? `<p><button type="button" class="ghost" id="edit-btn">Editar obra</button> <button type="button" class="danger" id="del-btn">Apagar obra</button></p>` : ''}
+  const commentsData = await api('/api/manhwas/' + id + '/comments').catch(() => ({ comments: [] }));
+  let comments = commentsData.comments || [];
+  const cont = me ? await api('/api/me/continue-reading').catch(() => ({ items: [] })) : { items: [] };
+  const mine = (cont.items || []).find(it => String(it.manhwa.id) === String(id));
+  const readIds = new Set();
+  try { (JSON.parse(localStorage.getItem('lua-toon-read') || '[]')).forEach(x => readIds.add(String(x))); } catch {}
+  if (mine && mine.chapter) readIds.add(String(mine.chapter.id));
+  const chaptersAsc = [...d.chapters].sort((a, b) => a.number - b.number);
+  const first = chaptersAsc[0] || null;
+  const continueCh = mine && mine.chapter ? d.chapters.find(c => String(c.id) === String(mine.chapter.id)) : null;
+  const recs = await api('/api/manhwas?sort=rating').then(r => (r.manhwas || []).filter(x => String(x.id) !== String(id)).slice(0, 6)).catch(() => []);
+  const newestId = d.chapters.length ? String([...d.chapters].sort((a, b) => b.number - a.number)[0].id) : null;
+
+  const chapterRow = c => `
+    <li class="chapter-row">
+      <span class="chapter-check${readIds.has(String(c.id)) ? ' done' : ''}">${readIds.has(String(c.id)) ? '✓' : ''}</span>
+      <a class="chapter-thumb" href="#/ler/${m.id}/${c.id}"><img src="${coverImg(m)}" alt=""></a>
+      <a class="chapter-main" href="#/ler/${m.id}/${c.id}">
+        <strong>Capítulo ${c.number}${c.title ? ' — ' + esc(c.title) : ''}</strong>
+        <span class="meta">Cap. ${c.number} · ${fmtDate(c.created_at)} · ${c.page_count} páginas</span>
+      </a>
+      ${String(c.id) === newestId ? '<span class="badge-new">NOVO</span>' : ''}
+    </li>`;
+
+  const commentHTML = c => `
+    <article class="comment-card">
+      <div class="comment-head">
+        ${c.user_avatar ? `<img class="comment-avatar" src="${esc(c.user_avatar)}" alt="">` : `<span class="comment-avatar fallback">${esc((c.user_name || '?').slice(0, 1).toUpperCase())}</span>`}
+        <div><strong class="comment-name">${esc(c.user_name)}</strong><div class="meta">${relTime(c.created_at)}</div></div>
       </div>
+      <p>${esc(c.text)}</p>
+    </article>`;
+
+  app.innerHTML = `
+  <section class="title-hero" style="background-image:linear-gradient(to bottom, rgba(21,10,30,.25), rgba(21,10,30,.92) 78%, var(--bg)), url('${coverImg(m)}')">
+    <img class="title-cover" src="${coverImg(m)}" alt="Capa de ${esc(m.title)}">
+  </section>
+  <div class="title-body">
+    <p class="title-meta">▦ ${d.chapters.length} capítulos &nbsp; <span class="stars">★</span> ${m.avg_rating || '—'} <span class="meta">(${m.rating_count || 0})</span> &nbsp; <span class="meta">${esc(m.status)}</span></p>
+    <h1 class="title-name">${esc(m.title)}</h1>
+    <p class="genre-row">${(m.genres || []).map(g => `<span class="genre-pill">${esc(g)}</span>`).join('')}</p>
+    ${continueCh ? `<a href="#/ler/${m.id}/${continueCh.id}"><button type="button" class="btn-continue">⚡ Continuar · Cap. ${continueCh.number}</button></a>` : ''}
+    ${first ? `<a href="#/ler/${m.id}/${first.id}"><button type="button" class="btn-start">Começar do início</button></a>` : '<div class="empty">Nenhum capítulo publicado ainda.</div>'}
+    <div class="action-grid">
+      <button type="button" class="action-btn${m.is_favorite ? ' active' : ''}" id="fav-btn"><span>${m.is_favorite ? '♥' : '♡'}</span>${m.is_favorite ? 'Favoritado' : 'Favoritar'}</button>
+      <button type="button" class="action-btn" id="share-btn"><span>⤴</span>Compartilhar</button>
+      <a class="action-btn" href="#capitulos"><span>☰</span>Capítulos</a>
+      <a class="action-btn" href="#comentarios"><span>💬</span>Comentários</a>
     </div>
-    <h2 class="section-title">Capítulos</h2>
-    ${d.chapters.length ? `<ul class="chapter-list">${d.chapters.map(c => `<li><a href="#/ler/${m.id}/${c.id}">Capítulo ${c.number}${c.title ? ' — ' + esc(c.title) : ''}</a><span class="meta">${c.page_count} páginas</span></li>`).join('')}</ul>` : '<div class="empty">Nenhum capítulo publicado ainda.</div>'}
+    <div class="rate-card">
+      <div class="rate-top"><strong>Sua nota</strong><span id="rate-box">${[1,2,3,4,5].map(n => `<button type="button" class="star-btn" data-star="${n}" title="${n} estrelas">${n <= (m.user_rating || 0) ? '★' : '☆'}</button>`).join('')}</span></div>
+      <div class="shelf-row" id="shelf-row">${['Vou Ler','Lendo','Completo','Dropado'].map(x => `<button type="button" data-shelf="${x}">${x}</button>`).join('')}</div>
+    </div>
+    <h3 class="synopsis-label">SINOPSE</h3>
+    <p class="synopsis">${esc(m.synopsis || 'Sem sinopse por enquanto.')}</p>
+    ${me && me.is_admin ? `<p class="admin-actions"><button type="button" class="ghost" id="edit-btn">Editar obra</button> <button type="button" class="danger" id="del-btn">Apagar obra</button></p>` : ''}
+    <div id="title-msg"></div>
+
+    <h2 class="section-title" id="capitulos">Capítulos</h2>
+    <div class="chapter-tools">
+      <input id="chapter-search" type="search" placeholder="Buscar capítulo">
+      <button type="button" class="ghost" id="chapter-sort">↓↑ Recentes</button>
+    </div>
+    <ul class="chapter-list2" id="chapter-list">${[...d.chapters].sort((a,b)=>b.number-a.number).map(chapterRow).join('') || '<li class="empty">Nenhum capítulo publicado ainda.</li>'}</ul>
+
     ${me && me.is_admin ? `
     <h2 class="section-title">Postar novo capítulo</h2>
     <form id="chapter-form" class="form-card" enctype="multipart/form-data">
@@ -193,24 +269,71 @@ async function renderTitle(id) {
       <p><button type="submit">Publicar capítulo</button></p>
       <div id="chapter-msg"></div>
     </form>` : ''}
-    <h2 class="section-title">Comentários</h2>
-    <div id="comments">${comments.comments.map(c => `<div class="comment"><strong>${esc(c.user_name)}</strong> <small>${esc(c.created_at)}</small><p>${esc(c.text)}</p></div>`).join('') || '<p class="meta">Seja a primeira pessoa a comentar!</p>'}</div>
-    ${me ? `<form id="comment-form"><label>Deixe um comentário <textarea name="text" required maxlength="1000"></textarea></label><p><button type="submit">Comentar</button></p></form>` : '<p class="meta"><a href="#/entrar">Entre na sua conta</a> para comentar.</p>'}
-    <div id="title-msg"></div>`;
-  const msg = t => { document.getElementById('title-msg').innerHTML = `<p class="notice">${esc(t)}</p>`; };
+
+    ${recs.length ? `<h2 class="section-title">Você também pode gostar</h2><div class="grid">${recs.map(cardHTML).join('')}</div>` : ''}
+
+    <h2 class="section-title" id="comentarios">Comentários <span class="meta">(${comments.length})</span></h2>
+    <div class="comment-tabs">
+      <button type="button" class="active" data-ctab="recent">RECENTES</button>
+      <button type="button" data-ctab="old">ANTIGOS</button>
+    </div>
+    ${me ? `<form id="comment-form" class="comment-form">
+      <textarea name="text" required maxlength="500" placeholder="Comentar como você..."></textarea>
+      <div class="comment-form-foot"><span class="meta" id="comment-count">0/500</span><button type="submit">➤ Comentar</button></div>
+    </form>` : '<p class="meta"><a href="#/entrar">Entre na sua conta</a> para comentar.</p>'}
+    <div id="comments">${comments.map(commentHTML).join('') || '<p class="meta">Seja a primeira pessoa a comentar!</p>'}</div>
+  </div>`;
+
+  const msg = t => { const el = document.getElementById('title-msg'); if (el) el.innerHTML = `<p class="notice">${esc(t)}</p>`; };
   document.getElementById('fav-btn').onclick = async () => {
     if (!me) return location.hash = '#/entrar';
     try { const r = await api(`/api/manhwas/${id}/favorite`, { method: 'POST' }); msg(r.favorited ? 'Adicionado aos favoritos! ♥' : 'Removido dos favoritos.'); route(); } catch (e) { msg(e.message); }
+  };
+  document.getElementById('share-btn').onclick = async () => {
+    const url = location.href;
+    try { if (navigator.share) await navigator.share({ title: m.title, url }); else { await navigator.clipboard.writeText(url); msg('Link copiado! 💜'); } } catch {}
   };
   document.querySelectorAll('#rate-box .star-btn').forEach(b => b.onclick = async () => {
     if (!me) return location.hash = '#/entrar';
     try { const r = await api(`/api/manhwas/${id}/rate`, { method: 'POST', json: true, body: JSON.stringify({ stars: Number(b.dataset.star) }) }); msg(`Você avaliou com ${r.user_rating} estrelas. Média: ${r.avg_rating}.`); route(); } catch (e) { msg(e.message); }
   });
-  const cf = document.getElementById('comment-form');
-  if (cf) cf.onsubmit = async e => {
-    e.preventDefault();
-    try { await api(`/api/manhwas/${id}/comments`, { method: 'POST', json: true, body: JSON.stringify({ text: new FormData(cf).get('text') }) }); route(); } catch (err) { msg(err.message); }
+  const shelfKey = 'lua-toon-shelf-' + id;
+  const paintShelf = () => {
+    const cur = localStorage.getItem(shelfKey) || '';
+    document.querySelectorAll('#shelf-row button').forEach(b => b.classList.toggle('active', b.dataset.shelf === cur));
   };
+  document.querySelectorAll('#shelf-row button').forEach(b => b.onclick = () => {
+    if (localStorage.getItem(shelfKey) === b.dataset.shelf) localStorage.removeItem(shelfKey);
+    else localStorage.setItem(shelfKey, b.dataset.shelf);
+    paintShelf();
+  });
+  paintShelf();
+
+  let recentFirst = true;
+  const paintChapters = () => {
+    const q = (document.getElementById('chapter-search').value || '').trim().toLowerCase();
+    let list = d.chapters.filter(c => !q || String(c.number).includes(q) || (c.title || '').toLowerCase().includes(q));
+    list = [...list].sort((a, b) => recentFirst ? b.number - a.number : a.number - b.number);
+    document.getElementById('chapter-list').innerHTML = list.map(chapterRow).join('') || '<li class="empty">Nenhum capítulo encontrado.</li>';
+    document.getElementById('chapter-sort').textContent = recentFirst ? '↓↑ Recentes' : '↑↓ Antigos';
+  };
+  document.getElementById('chapter-search').addEventListener('input', paintChapters);
+  document.getElementById('chapter-sort').onclick = () => { recentFirst = !recentFirst; paintChapters(); };
+
+  document.querySelectorAll('[data-ctab]').forEach(b => b.onclick = () => {
+    document.querySelectorAll('[data-ctab]').forEach(x => x.classList.toggle('active', x === b));
+    const list = b.dataset.ctab === 'old' ? [...comments].reverse() : comments;
+    document.getElementById('comments').innerHTML = list.map(commentHTML).join('') || '<p class="meta">Seja a primeira pessoa a comentar!</p>';
+  });
+  const cf = document.getElementById('comment-form');
+  if (cf) {
+    const ta = cf.querySelector('textarea');
+    ta.addEventListener('input', () => { document.getElementById('comment-count').textContent = ta.value.length + '/500'; });
+    cf.onsubmit = async e => {
+      e.preventDefault();
+      try { await api(`/api/manhwas/${id}/comments`, { method: 'POST', json: true, body: JSON.stringify({ text: new FormData(cf).get('text') }) }); route(); } catch (err) { msg(err.message); }
+    };
+  }
   const chf = document.getElementById('chapter-form');
   if (chf) chf.onsubmit = async e => {
     e.preventDefault();
@@ -238,6 +361,7 @@ async function renderReader(manhwaId, chapterId) {
   const ch = d.chapter;
   const manhwa = await api('/api/manhwas/' + manhwaId).then(r => r.manhwa);
   const comments = await api('/api/chapters/' + chapterId + '/comments');
+  try { const read = JSON.parse(localStorage.getItem('lua-toon-read') || '[]'); if (!read.includes(String(chapterId))) { read.push(String(chapterId)); localStorage.setItem('lua-toon-read', JSON.stringify(read)); } } catch {}
   if (me) { api(`/api/reading/${manhwaId}/${chapterId}`, { method: 'POST' }).catch(() => {}); }
   app.innerHTML = `
     <p><a href="#/obra/${manhwaId}">← ${esc(manhwa.title)}</a></p>
@@ -368,7 +492,9 @@ async function renderAdmin() {
   };
 }
 
+let routeSeq = 0;
 async function route() {
+  const mySeq = ++routeSeq;
   renderAuthArea();
   const hash = location.hash || '#/';
   const [path] = hash.slice(2).split('?');
@@ -384,9 +510,10 @@ async function route() {
     else if (parts[0] === 'postar') await renderAdmin();
     else await renderHome();
   } catch (e) {
+    if (mySeq !== routeSeq) return;
     app.innerHTML = `<div class="error">${esc(e.message)}</div><p><a href="#/">Voltar ao início</a></p>`;
   }
-  window.scrollTo(0, 0);
+  if (mySeq === routeSeq) window.scrollTo(0, 0);
 }
 window.addEventListener('hashchange', route);
 loadMe().then(route);
