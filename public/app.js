@@ -105,10 +105,10 @@ document.addEventListener('click', async e => {
   } catch (err) { msg(err.message); }
 });
 
-function topCardHTML(m, rank) {
+function topCardHTML(m) {
   return `<article class="top-card">
     <a class="top-cover" href="#/obra/${m.id}"><img class="${adultClass(m).trim()}" src="${coverImg(m)}" alt="Capa de ${esc(m.title)}" loading="lazy">
-    <span class="top-rank">${rank}</span>${m.is_adult ? '<span class="top-adult">+18</span>' : ''}</a>
+    ${m.is_adult ? '<span class="top-adult">+18</span>' : ''}</a>
     <h3><a href="#/obra/${m.id}">${esc(m.title)}</a></h3>
     <div class="top-rating"><span class="stars">★</span> ${m.avg_rating || '—'}${m.rating_count ? ` <span class="meta">(${m.rating_count})</span>` : ''}</div>
   </article>`;
@@ -119,7 +119,7 @@ async function renderHome() {
   const cont = me ? await api('/api/me/continue-reading').catch(() => ({ items: [] })) : { items: [] };
   const slides = d.recent.slice(0, 5);
   const seen = new Set();
-  const top10 = [...(d.top_rated || []), ...(d.most_favorited || []), ...(d.recent || [])]
+  const featured = [...(d.top_rated || []), ...(d.most_favorited || []), ...(d.recent || [])]
     .filter(m => !seen.has(m.id) && seen.add(m.id))
     .sort((a, b) => (b.avg_rating || 0) - (a.avg_rating || 0) || (b.rating_count || 0) - (a.rating_count || 0) || (b.favorite_count || 0) - (a.favorite_count || 0))
     .slice(0, 10);
@@ -145,8 +145,8 @@ async function renderHome() {
       <p>Leitura sob a luz da lua.</p>
       <p><a href="#/biblioteca"><button type="button">Explorar a biblioteca</button></a></p>
     </section>`}
-    ${top10.length ? `<div class="section-head"><div><h2 class="section-title">🏆 Top 10</h2><p class="section-sub">As obras mais lidas do Lua Toon</p></div><a class="section-more" href="#/biblioteca?view=ranking">Ver ranking →</a></div>
-    <div class="top-row">${top10.map((m, i) => topCardHTML(m, i + 1)).join('')}</div>` : ''}
+    ${featured.length ? `<div class="section-head"><div><h2 class="section-title">🌙 Escolhas da Lua</h2><p class="section-sub">Romances escolhidos pra ler</p></div><a class="section-more" href="#/biblioteca">Ver biblioteca →</a></div>
+    <div class="top-row">${featured.map(m => topCardHTML(m)).join('')}</div>` : ''}
     ${cont.items.length ? `<h2 class="section-title">Continuar lendo</h2>
     <div class="continue-row">${cont.items.map(it => {
       const total = it.manhwa.chapter_count || 0;
