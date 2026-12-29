@@ -37,7 +37,7 @@ function cardHTML(m) {
     </div>
     <div class="card-body">
       <h3><a href="#/obra/${m.id}">${esc(m.title)}</a></h3>
-      <div class="meta">${esc(m.status)}</div>
+      <div class="meta">${esc(m.status)}${m.is_adult ? ' <span class="tag" style="background:#e11d48;color:#fff">+18</span>' : ''}</div>
       <div>${starLine(m)} <span class="meta">· ♥ ${m.favorite_count} · ${m.chapter_count} cap.</span></div>
       <div>${(m.genres || []).map(g => `<span class="tag">${esc(g)}</span>`).join('')}</div>
     </div>
@@ -495,6 +495,7 @@ function renderAuth() {
         <h3>Criar conta</h3>
         <label>Nome <input name="name" type="text" required></label>
         <label>E-mail <input name="email" type="email" required></label>
+        <label>Data de nascimento <input name="birth_date" type="date" required></label>
         <label>Senha (mínimo 6 caracteres) <input name="password" type="password" minlength="6" required></label>
         <p><button type="submit">Criar minha conta</button></p>
       </form>
@@ -512,7 +513,7 @@ function renderAuth() {
   document.getElementById('register-form').onsubmit = async e => {
     e.preventDefault();
     const fd = new FormData(e.target);
-    try { const d = await api('/api/auth/register', { method: 'POST', json: true, body: JSON.stringify({ name: fd.get('name'), email: fd.get('email'), password: fd.get('password') }) }); setToken(d.token, d.user); msg('Conta criada! 🌙'); location.hash = '#/'; route(); }
+    try { const d = await api('/api/auth/register', { method: 'POST', json: true, body: JSON.stringify({ name: fd.get('name'), email: fd.get('email'), password: fd.get('password'), birth_date: fd.get('birth_date') }) }); setToken(d.token, d.user); msg('Conta criada! 🌙'); location.hash = '#/'; route(); }
     catch (e2) { err(e2.message); }
   };
 }
@@ -526,6 +527,7 @@ async function renderProfile() {
       <label>E-mail <input value="${esc(me.email)}" disabled></label>
       <label>Bio <textarea name="bio" maxlength="300">${esc(me.bio || '')}</textarea></label>
       ${me.avatar_url ? `<p><img src="${esc(me.avatar_url)}" alt="Sua foto de perfil" style="width:96px;height:96px;object-fit:cover;border-radius:50%"></p>` : ''}
+      <label>Data de nascimento <input name="birth_date" type="date"></label>
       <label>Foto de perfil <input type="file" name="avatar" accept="image/*"></label>
       <p><button type="submit">Salvar perfil</button></p>
       <p class="meta">${me.is_admin ? 'Você é administradora e pode postar manhwas. 👑' : 'Conta de leitora.'}</p>
@@ -554,6 +556,7 @@ async function renderAdmin() {
       <label>Sinopse <textarea name="synopsis" maxlength="2000">${esc(existing?.synopsis || '')}</textarea></label>
       <label>Gêneros (separados por vírgula) <input name="genres" placeholder="Romance, Fantasia, Drama" value="${esc((existing?.genres || []).join(', '))}"></label>
       <label>Status <select name="status"><option ${existing?.status === 'Em andamento' ? 'selected' : ''}>Em andamento</option><option ${existing?.status === 'Concluído' ? 'selected' : ''}>Concluído</option><option ${existing?.status === 'Pausado' ? 'selected' : ''}>Pausado</option></select></label>
+      <label><input name="is_adult" type="checkbox" value="1" ${existing?.is_adult ? 'checked' : ''}> Obra +18 (só maiores de idade veem)</label>
       <label>Capa (imagem) <input name="cover" type="file" accept="image/*"></label>
       <p><button type="submit">${existing ? 'Salvar alterações' : 'Publicar manhwa'}</button></p>
       <div id="admin-msg"></div>
@@ -561,6 +564,7 @@ async function renderAdmin() {
   document.getElementById('manhwa-form').onsubmit = async e => {
     e.preventDefault();
     const fd = new FormData(e.target);
+    if (!fd.get('is_adult')) fd.set('is_adult', '0');
     const url = existing ? '/api/manhwas/' + existing.id : '/api/manhwas';
     try {
       const res = await fetch(url, { method: existing ? 'PUT' : 'POST', headers: token ? { Authorization: 'Bearer ' + token } : {}, body: fd });
