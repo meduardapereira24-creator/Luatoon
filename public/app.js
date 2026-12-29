@@ -388,7 +388,7 @@ async function renderReader(manhwaId, chapterId) {
       </div>
       <a class="reader-icon" href="#/" aria-label="Início">⌂</a>
     </div>
-    <div class="reader-pages" id="reader-pages">${ch.pages.length ? ch.pages.map((pg, i) => `<img src="${esc(pg.image_url)}" alt="Página ${i + 1} do capítulo ${ch.number}" loading="${i < 2 ? 'eager' : 'lazy'}" data-page="${i + 1}">`).join('') : '<div class="empty">Este capítulo ainda não tem páginas.</div>'}</div>
+    <div class="reader-pages" id="reader-pages">${ch.pages.length ? ch.pages.map((pg, i) => `<img src="${esc(pg.image_url)}${String(pg.image_url).startsWith('/img/') ? '?w=1080' : ''}" alt="Página ${i + 1} do capítulo ${ch.number}" loading="${i < 2 ? 'eager' : 'lazy'}" data-page="${i + 1}">`).join('') : '<div class="empty">Este capítulo ainda não tem páginas.</div>'}</div>
     <div class="reader-end">
       ${d.next ? `<a href="#/ler/${manhwaId}/${d.next.id}"><button type="button" class="btn-continue">🌙 Próximo capítulo · Cap. ${d.next.number}</button></a>` : '<p class="meta" style="text-align:center">Você chegou ao último capítulo por enquanto. 🌙</p>'}
     </div>
@@ -410,6 +410,11 @@ async function renderReader(manhwaId, chapterId) {
         ${[...titleData.chapters].sort((a, b) => b.number - a.number).map(c => `<a class="reader-chapter-link${String(c.id) === String(chapterId) ? ' current' : ''}" href="#/ler/${manhwaId}/${c.id}">Capítulo ${c.number}${c.title ? ' — ' + esc(c.title) : ''}<span>${c.page_count} págs.</span></a>`).join('')}
       </div>
     </div>`;
+  document.body.classList.add('reader-ui-hidden');
+  document.getElementById('reader-pages').addEventListener('dblclick', () => {
+    const hidden = document.body.classList.toggle('reader-ui-hidden');
+    document.getElementById('reader-eye').textContent = hidden ? '◎' : '◉';
+  });
   document.getElementById('reader-top-btn').onclick = () => window.scrollTo({ top: 0, behavior: 'smooth' });
   const eye = document.getElementById('reader-eye');
   eye.onclick = () => {

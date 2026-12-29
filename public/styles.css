@@ -180,3 +180,5 @@ body.reader-ui-hidden .reader-top,body.reader-ui-hidden .reader-page-badge{opaci
 .reader-chapters-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:.6rem}
 .reader-chapter-link{display:flex;justify-content:space-between;gap:1rem;color:var(--text);background:#2a1a3d;border-radius:16px;padding:.85rem 1rem;margin:.45rem 0}
 .reader-chapter-link.current{outline:2px solid #ff8fc7;color:#ffb7dc}
+body.reader-ui-hidden .reader-bottom{opacity:0;pointer-events:none}
+.reader-bottom{transition:opacity .25s ease}
