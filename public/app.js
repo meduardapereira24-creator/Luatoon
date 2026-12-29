@@ -552,7 +552,7 @@ async function renderAdmin() {
     <h1 class="section-title">${existing ? 'Editar manhwa' : 'Postar novo manhwa'}</h1>
     <form id="manhwa-form" class="form-card" enctype="multipart/form-data">
       <label>Título * <input name="title" required value="${esc(existing?.title || '')}"></label>
-      <label>Autora <input name="author" value="${esc(existing?.author || 'Maria')}"></label>
+      <label>Autora <input name="author" value="${esc(existing?.author || '')}"></label>
       <label>Sinopse <textarea name="synopsis" maxlength="2000">${esc(existing?.synopsis || '')}</textarea></label>
       <label>Gêneros (separados por vírgula) <input name="genres" placeholder="Romance, Fantasia, Drama" value="${esc((existing?.genres || []).join(', '))}"></label>
       <label>Status <select name="status"><option ${existing?.status === 'Em andamento' ? 'selected' : ''}>Em andamento</option><option ${existing?.status === 'Concluído' ? 'selected' : ''}>Concluído</option><option ${existing?.status === 'Pausado' ? 'selected' : ''}>Pausado</option></select></label>
