@@ -10,6 +10,10 @@ const { createClient } = require('@libsql/client');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const multer = require('multer');
+let compression = null;
+try { compression = require('compression'); } catch (e) { compression = null; }
+let sharp = null;
+try { sharp = require('sharp'); } catch (e) { sharp = null; }
 
 const PORT = process.env.PORT || 3000;
 const JWT_SECRET = process.env.JWT_SECRET || 'lua-toon-dev-secret';
@@ -138,6 +142,25 @@ async function ensureAdmin() {
 }
 
 const app = express();
+app.disable('x-powered-by');
+if (compression) app.use(compression());
+app.set('trust proxy', 1);
+app.use((_req, res, next) => {
+  res.set('X-Content-Type-Options', 'nosniff');
+  res.set('X-Frame-Options', 'SAMEORIGIN');
+  res.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+  next();
+});
+const rateBuckets = new Map();
+function rateLimit(max, windowMs) {
+  return (req, res, next) => {
+    const key = req.ip + ':' + req.path;
+    const now = Date.now();
+    const bucket = (rateBuckets.get(key) || []).filter(t => now - t < windowMs);
+    if (bucket.length >= max) return res.status(429).json({ error: 'Muitas tentativas. Espera um pouquinho e tenta de novo.' });
+    bucket.push(now); rateBuckets.set(key, bucket); next();
+  };
+}
 app.use(express.json({ limit: '2mb' }));
 app.use(express.urlencoded({ extended: true }));
 
@@ -222,14 +245,23 @@ app.get('/img/:id', async (req, res, next) => {
   try {
     const row = await get('SELECT mime, data FROM images WHERE id = ?', [req.params.id]);
     if (!row) return res.status(404).send('Imagem não encontrada');
-    res.set('Content-Type', row.mime || 'image/jpeg');
     res.set('Cache-Control', 'public, max-age=31536000, immutable');
-    res.send(Buffer.from(row.data, 'base64'));
+    const original = Buffer.from(row.data, 'base64');
+    const width = Math.min(1600, Math.max(320, parseInt(req.query.w, 10) || 0));
+    if (sharp && width) {
+      try {
+        const resized = await sharp(original).rotate().resize({ width, withoutEnlargement: true }).jpeg({ quality: 82 }).toBuffer();
+        res.set('Content-Type', 'image/jpeg');
+        return res.send(resized);
+      } catch (e) { /* usa a original */ }
+    }
+    res.set('Content-Type', row.mime || 'image/jpeg');
+    res.send(original);
   } catch (e) { next(e); }
 });
 
 // ---- Auth ----
-app.post('/api/auth/register', async (req, res, next) => {
+app.post('/api/auth/register', rateLimit(10, 15 * 60 * 1000), async (req, res, next) => {
   try {
     const name = String(req.body.name || '').trim();
     const email = String(req.body.email || '').trim().toLowerCase();
@@ -246,7 +278,7 @@ app.post('/api/auth/register', async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
-app.post('/api/auth/login', async (req, res, next) => {
+app.post('/api/auth/login', rateLimit(20, 15 * 60 * 1000), async (req, res, next) => {
   try {
     const email = String(req.body.email || '').trim().toLowerCase();
     const password = String(req.body.password || '');
@@ -387,7 +419,7 @@ app.post('/api/manhwas/:id/chapters', optionalAuth, requireAdmin, upload.array('
       throw e;
     }
     const chapterId = info.lastInsertRowid;
-    const files = req.files || [];
+    const files = [...(req.files || [])].sort((a, b) => String(a.originalname || '').localeCompare(String(b.originalname || ''), undefined, { numeric: true, sensitivity: 'base' }));
     for (let i = 0; i < files.length; i++) {
       const url = await saveImage(files[i]);
       await run('INSERT INTO pages (chapter_id, image_url, position) VALUES (?, ?, ?)', [chapterId, url, i]);
@@ -434,7 +466,7 @@ app.post('/api/chapters/:id/pages', optionalAuth, requireAdmin, upload.array('pa
     if (!chapter) return res.status(404).json({ error: 'Capítulo não encontrado.' });
     const max = await get('SELECT MAX(position) AS m FROM pages WHERE chapter_id = ?', [req.params.id]);
     let pos = (max && max.m !== null ? max.m : -1) + 1;
-    for (const f of (req.files || [])) {
+    for (const f of [...(req.files || [])].sort((a, b) => String(a.originalname || '').localeCompare(String(b.originalname || ''), undefined, { numeric: true, sensitivity: 'base' }))) {
       const url = await saveImage(f);
       await run('INSERT INTO pages (chapter_id, image_url, position) VALUES (?, ?, ?)', [chapter.id, url, pos++]);
     }
