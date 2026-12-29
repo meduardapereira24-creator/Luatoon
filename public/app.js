@@ -30,12 +30,14 @@ function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;
 function coverImg(m) { if (!m.cover_url) return 'https://placehold.co/300x420/2d1d40/c9a7ff?text=Lua+Toon'; const u = String(m.cover_url); return esc(u.startsWith('/img/') ? u + '?w=700' : u); }
 function adultClass(m) { return m && m.is_adult ? ' adult-cover' : ''; }
 // Olhinho de borrar capas +18 (preferência guardada no navegador; padrão: borrado)
+const EYE_OPEN_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
+const EYE_OFF_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
 let blurAdult = localStorage.getItem('lua-toon-blur-adult') !== '0';
 function applyBlurAdult() {
   document.body.classList.toggle('blur-adult', blurAdult);
   const btn = document.getElementById('adult-blur-btn');
   if (btn) {
-    btn.textContent = blurAdult ? '🙈' : '👁';
+    btn.innerHTML = blurAdult ? EYE_OFF_SVG : EYE_OPEN_SVG;
     btn.classList.toggle('active', blurAdult);
     btn.title = blurAdult ? 'Capas +18 borradas — clique para mostrar' : 'Borrar capas +18';
     btn.setAttribute('aria-label', btn.title);
@@ -546,7 +548,7 @@ function buildAuthModal() {
         <h2 class="auth-title">Bem-vinda de volta 🌹</h2>
         <p class="auth-sub">Entre para continuar lendo</p>
         <input name="email" type="email" placeholder="Email" autocomplete="email" required>
-        <div class="auth-pass"><input name="password" type="password" placeholder="Senha" autocomplete="current-password" required><button type="button" class="auth-eye" aria-label="Mostrar senha">👁</button></div>
+        <div class="auth-pass"><input name="password" type="password" placeholder="Senha" autocomplete="current-password" required><button type="button" class="auth-eye" aria-label="Mostrar senha">${EYE_OFF_SVG}</button></div>
         <div class="auth-error" hidden></div>
         <button type="submit" class="auth-submit">Entrar</button>
         <p class="auth-switch">Ainda não tem conta? <button type="button" data-goto="cadastrar">Cadastre-se</button></p>
@@ -556,7 +558,7 @@ function buildAuthModal() {
         <p class="auth-sub">Leitura sob a luz da lua</p>
         <input name="name" type="text" placeholder="Nome" autocomplete="name" required>
         <input name="email" type="email" placeholder="Email" autocomplete="email" required>
-        <div class="auth-pass"><input name="password" type="password" placeholder="Senha (mínimo 6 caracteres)" autocomplete="new-password" minlength="6" required><button type="button" class="auth-eye" aria-label="Mostrar senha">👁</button></div>
+        <div class="auth-pass"><input name="password" type="password" placeholder="Senha (mínimo 6 caracteres)" autocomplete="new-password" minlength="6" required><button type="button" class="auth-eye" aria-label="Mostrar senha">${EYE_OFF_SVG}</button></div>
         <label class="auth-birth">Data de nascimento <input name="birth_date" type="date" required></label>
         <div class="auth-error" hidden></div>
         <button type="submit" class="auth-submit">Cadastrar</button>
@@ -573,7 +575,7 @@ function buildAuthModal() {
     const input = eye.parentElement.querySelector('input');
     const show = input.type === 'password';
     input.type = show ? 'text' : 'password';
-    eye.textContent = show ? '🙈' : '👁';
+    eye.innerHTML = show ? EYE_OPEN_SVG : EYE_OFF_SVG;
     eye.setAttribute('aria-label', show ? 'Ocultar senha' : 'Mostrar senha');
   });
   const showErr = (form, text) => { const el = form.querySelector('.auth-error'); el.textContent = text; el.hidden = !text; };

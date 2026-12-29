@@ -297,7 +297,7 @@ body.auth-open{overflow:hidden}
 .auth-form input:focus{border-color:#c9a7ff;box-shadow:0 0 0 3px rgba(201,167,255,.18)}
 .auth-pass{position:relative}
 .auth-pass input{padding-right:3rem}
-.auth-eye{position:absolute;right:.55rem;top:50%;transform:translateY(-88%);background:transparent;font-size:1.05rem;padding:.35rem;border-radius:50%;line-height:1}
+.auth-eye{position:absolute;right:.55rem;top:50%;transform:translateY(-88%);background:transparent;padding:.35rem;border-radius:50%;line-height:0;color:#b9a8d9;cursor:pointer}.auth-eye svg{width:20px;height:20px;display:block}.auth-eye:hover{color:#e9ddff}
 .auth-birth{display:block;color:#b9a8d0;font-size:.9rem;margin-bottom:.85rem}
 .auth-birth input{margin-top:.4rem;margin-bottom:0}
 .auth-error{background:rgba(225,29,72,.14);border:1px solid rgba(225,29,72,.45);color:#ffb3c2;border-radius:14px;padding:.7rem 1rem;margin-bottom:.85rem;font-size:.92rem;text-align:center}
@@ -313,9 +313,10 @@ body.auth-open{overflow:hidden}
 }
 
 /* Olhinho de borrar capas +18 */
-.adult-eye{flex:none;width:2.6rem;height:2.6rem;border-radius:50%;background:transparent;border:1px solid var(--line);font-size:1.15rem;line-height:1;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;transition:border-color .2s,background .2s,box-shadow .2s}
+.adult-eye{flex:none;width:2.6rem;height:2.6rem;border-radius:50%;background:transparent;border:1px solid var(--line);color:#e9ddff;line-height:1;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;transition:border-color .2s,background .2s,box-shadow .2s,color .2s}
+.adult-eye svg{width:1.25rem;height:1.25rem;display:block}
 .adult-eye:hover{border-color:var(--pink)}
-.adult-eye.active{background:rgba(201,167,255,.18);border-color:#c9a7ff;box-shadow:0 0 0 3px rgba(201,167,255,.15)}
+.adult-eye.active{background:rgba(201,167,255,.18);border-color:#c9a7ff;color:#c9a7ff;box-shadow:0 0 0 3px rgba(201,167,255,.15)}
 body.blur-adult .adult-cover{filter:blur(18px) saturate(.75);transform:scale(1.12)}
 body.blur-adult .top-card:hover .top-cover img.adult-cover{transform:scale(1.16)}
 body.blur-adult .carousel-bg.adult-cover{filter:blur(22px) saturate(.75);transform:scale(1.08)}
