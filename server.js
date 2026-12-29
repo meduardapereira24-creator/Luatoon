@@ -124,6 +124,8 @@ async function initDb() {
     await q(stmt);
   }
   try { await q('ALTER TABLE users ADD COLUMN avatar_url TEXT'); } catch (e) {}
+  try { await q('ALTER TABLE users ADD COLUMN birth_date TEXT'); } catch (e) {}
+  try { await q('ALTER TABLE manhwas ADD COLUMN is_adult INTEGER NOT NULL DEFAULT 0'); } catch (e) {}
   await ensureAdmin();
 }
 
@@ -166,7 +168,19 @@ app.use(express.urlencoded({ extended: true }));
 
 function publicUser(u) {
   if (!u) return null;
-  return { id: u.id, name: u.name, email: u.email, bio: u.bio || '', avatar_url: u.avatar_url || null, is_admin: !!u.is_admin, created_at: u.created_at };
+  return { id: u.id, name: u.name, email: u.email, bio: u.bio || '', avatar_url: u.avatar_url || null, is_admin: !!u.is_admin, is_adult: isAdultUser(u), created_at: u.created_at };
+}
+function isAdultUser(u) {
+  if (!u) return false;
+  if (u.is_admin) return true;
+  if (!u.birth_date) return false;
+  const b = new Date(u.birth_date + 'T00:00:00');
+  if (isNaN(b)) return false;
+  const now = new Date();
+  let age = now.getFullYear() - b.getFullYear();
+  const m = now.getMonth() - b.getMonth();
+  if (m < 0 || (m === 0 && now.getDate() < b.getDate())) age--;
+  return age >= 18;
 }
 function signToken(user) {
   return jwt.sign({ id: user.id, email: user.email, is_admin: !!user.is_admin }, JWT_SECRET, { expiresIn: '30d' });
@@ -266,13 +280,15 @@ app.post('/api/auth/register', rateLimit(10, 15 * 60 * 1000), async (req, res, n
     const name = String(req.body.name || '').trim();
     const email = String(req.body.email || '').trim().toLowerCase();
     const password = String(req.body.password || '');
+    const birthDate = String(req.body.birth_date || '').trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(birthDate) || isNaN(new Date(birthDate))) return res.status(400).json({ error: 'Informe sua data de nascimento.' });
     if (!name || !email || !password) return res.status(400).json({ error: 'Preencha nome, e-mail e senha.' });
     if (password.length < 6) return res.status(400).json({ error: 'A senha precisa ter pelo menos 6 caracteres.' });
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return res.status(400).json({ error: 'E-mail inválido.' });
     if (await get('SELECT id FROM users WHERE email = ?', [email])) return res.status(409).json({ error: 'Já existe uma conta com esse e-mail.' });
     const isFirstUser = (await get('SELECT COUNT(*) AS n FROM users')).n === 0;
     const hash = bcrypt.hashSync(password, 10);
-    const info = await run('INSERT INTO users (name, email, password_hash, is_admin) VALUES (?, ?, ?, ?)', [name, email, hash, isFirstUser ? 1 : 0]);
+    const info = await run('INSERT INTO users (name, email, password_hash, is_admin, birth_date) VALUES (?, ?, ?, ?, ?)', [name, email, hash, isFirstUser ? 1 : 0, birthDate]);
     const user = await get('SELECT * FROM users WHERE id = ?', [info.lastInsertRowid]);
     res.status(201).json({ token: signToken(user), user: publicUser(user) });
   } catch (e) { next(e); }
@@ -299,7 +315,8 @@ app.put('/api/auth/profile', optionalAuth, requireAuth, upload.single('avatar'),
     const bio = String(req.body.bio || '').slice(0, 300);
     if (!name) return res.status(400).json({ error: 'Informe seu nome.' });
     const avatar_url = req.file ? await saveImage(req.file) : req.user.avatar_url;
-    await run('UPDATE users SET name = ?, bio = ?, avatar_url = ? WHERE id = ?', [name, bio, avatar_url, req.user.id]);
+    const birthDate = /^\d{4}-\d{2}-\d{2}$/.test(String(req.body.birth_date || '')) ? String(req.body.birth_date) : req.user.birth_date;
+    await run('UPDATE users SET name = ?, bio = ?, avatar_url = ?, birth_date = ? WHERE id = ?', [name, bio, avatar_url, birthDate, req.user.id]);
     const user = await get('SELECT * FROM users WHERE id = ?', [req.user.id]);
     res.json({ user: publicUser(user) });
   } catch (e) { next(e); }
@@ -308,7 +325,7 @@ app.put('/api/auth/profile', optionalAuth, requireAuth, upload.single('avatar'),
 app.get('/api/health', (_req, res) => res.json({ ok: true, name: 'Lua Toon' }));
 app.get('/api/genres', async (_req, res, next) => {
   try {
-    const rows = await all('SELECT genres FROM manhwas');
+    const rows = await all('SELECT genres FROM manhwas WHERE COALESCE(is_adult,0) = 0');
     const set = new Set();
     rows.forEach(r => JSON.parse(r.genres || '[]').forEach(g => set.add(g)));
     res.json({ genres: [...set].sort((a, b) => a.localeCompare(b, 'pt-BR')) });
@@ -320,6 +337,7 @@ app.get('/api/manhwas', optionalAuth, async (req, res, next) => {
   try {
     const { search = '', genre = '', status = '', origin = '', sort = 'recent' } = req.query;
     const where = []; const params = [];
+    if (!isAdultUser(req.user)) where.push('COALESCE(m.is_adult,0) = 0');
     if (search) { where.push('(m.title LIKE ? OR m.author LIKE ? OR m.synopsis LIKE ?)'); params.push(`%${search}%`, `%${search}%`, `%${search}%`); }
     if (status) { where.push('m.status = ?'); params.push(status); }
     if (origin) { where.push('m.origin = ?'); params.push(origin); }
@@ -333,7 +351,7 @@ app.get('/api/manhwas', optionalAuth, async (req, res, next) => {
 app.get('/api/home', optionalAuth, async (req, res, next) => {
   try {
     const uid = req.user && req.user.id;
-    const rows = await all(`${MANHWA_SELECT} ORDER BY m.updated_at DESC`);
+    const rows = await all(`${MANHWA_SELECT} ${isAdultUser(req.user) ? '' : 'WHERE COALESCE(m.is_adult,0) = 0'} ORDER BY m.updated_at DESC`);
     const byRating = [...rows].sort((a, b) => (b.avg_rating || 0) - (a.avg_rating || 0)).slice(0, 10);
     const byFav = [...rows].sort((a, b) => b.favorite_count - a.favorite_count).slice(0, 10);
     const featured = byFav[0] || rows[0] || null;
@@ -357,8 +375,9 @@ app.post('/api/manhwas', optionalAuth, requireAdmin, upload.single('cover'), asy
     const status = ['Em andamento', 'Concluído', 'Pausado'].includes(req.body.status) ? req.body.status : 'Em andamento';
     const origin = String(req.body.origin || 'Meu (eu que fiz)');
     const cover_url = req.file ? await saveImage(req.file) : (req.body.cover_url || null);
-    const info = await run('INSERT INTO manhwas (title, author, synopsis, genres, status, origin, cover_url, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-      [title, author, synopsis, JSON.stringify(genres), status, origin, cover_url, req.user.id]);
+    const isAdult = ['1','true','on'].includes(String(req.body.is_adult || '').toLowerCase()) ? 1 : 0;
+    const info = await run('INSERT INTO manhwas (title, author, synopsis, genres, status, origin, cover_url, created_by, is_adult) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [title, author, synopsis, JSON.stringify(genres), status, origin, cover_url, req.user.id, isAdult]);
     const row = await get(`${MANHWA_SELECT} WHERE m.id = ?`, [info.lastInsertRowid]);
     res.status(201).json({ manhwa: await manhwaRow(row, req.user.id) });
   } catch (e) { next(e); }
@@ -368,6 +387,7 @@ app.get('/api/manhwas/:id', optionalAuth, async (req, res, next) => {
   try {
     const row = await get(`${MANHWA_SELECT} WHERE m.id = ?`, [req.params.id]);
     if (!row) return res.status(404).json({ error: 'Manhwa não encontrado.' });
+    if (row.is_adult && !isAdultUser(req.user)) return res.status(403).json({ error: 'Conteúdo para maiores de 18 anos. Entre com uma conta de maior de idade para ler.' });
     const chapters = await all('SELECT c.*, (SELECT COUNT(*) FROM pages WHERE chapter_id = c.id) AS page_count FROM chapters c WHERE c.manhwa_id = ? ORDER BY c.number ASC', [row.id]);
     res.json({ manhwa: await manhwaRow(row, req.user && req.user.id), chapters });
   } catch (e) { next(e); }
@@ -384,8 +404,9 @@ app.put('/api/manhwas/:id', optionalAuth, requireAdmin, upload.single('cover'), 
     const status = req.body.status || existing.status;
     const origin = req.body.origin || existing.origin;
     const cover_url = req.file ? await saveImage(req.file) : existing.cover_url;
-    await run("UPDATE manhwas SET title = ?, author = ?, synopsis = ?, genres = ?, status = ?, origin = ?, cover_url = ?, updated_at = datetime('now') WHERE id = ?",
-      [title, author, synopsis, JSON.stringify(genres), status, origin, cover_url, req.params.id]);
+    const isAdult = req.body.is_adult !== undefined ? (['1','true','on'].includes(String(req.body.is_adult).toLowerCase()) ? 1 : 0) : (existing.is_adult || 0);
+    await run("UPDATE manhwas SET title = ?, author = ?, synopsis = ?, genres = ?, status = ?, origin = ?, cover_url = ?, is_adult = ?, updated_at = datetime('now') WHERE id = ?",
+      [title, author, synopsis, JSON.stringify(genres), status, origin, cover_url, isAdult, req.params.id]);
     const row = await get(`${MANHWA_SELECT} WHERE m.id = ?`, [req.params.id]);
     res.json({ manhwa: await manhwaRow(row, req.user.id) });
   } catch (e) { next(e); }
@@ -433,6 +454,8 @@ app.get('/api/manhwas/:id/chapters/:chapterId', optionalAuth, async (req, res, n
   try {
     const chapter = await get('SELECT * FROM chapters WHERE id = ? AND manhwa_id = ?', [req.params.chapterId, req.params.id]);
     if (!chapter) return res.status(404).json({ error: 'Capítulo não encontrado.' });
+    const mw = await get('SELECT is_adult FROM manhwas WHERE id = ?', [req.params.id]);
+    if (mw && mw.is_adult && !isAdultUser(req.user)) return res.status(403).json({ error: 'Conteúdo para maiores de 18 anos.' });
     const pages = await all('SELECT * FROM pages WHERE chapter_id = ? ORDER BY position ASC, id ASC', [chapter.id]);
     const prev = await get('SELECT id, number, title FROM chapters WHERE manhwa_id = ? AND number < ? ORDER BY number DESC LIMIT 1', [req.params.id, chapter.number]);
     const nextCh = await get('SELECT id, number, title FROM chapters WHERE manhwa_id = ? AND number > ? ORDER BY number ASC LIMIT 1', [req.params.id, chapter.number]);
