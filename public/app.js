@@ -210,7 +210,7 @@ async function renderTitle(id) {
 
   const chapterRow = c => `
     <li class="chapter-row">
-      <span class="chapter-check${readIds.has(String(c.id)) ? ' done' : ''}">${readIds.has(String(c.id)) ? '✓' : ''}</span>
+      <button type="button" class="chapter-check${readIds.has(String(c.id)) ? ' done' : ''}" data-read-toggle="${c.id}" title="${readIds.has(String(c.id)) ? 'Marcar como não lido' : 'Marcar como lido'}" aria-label="${readIds.has(String(c.id)) ? 'Marcar capítulo como não lido' : 'Marcar capítulo como lido'}">${readIds.has(String(c.id)) ? '✓' : ''}</button>
       <a class="chapter-thumb" href="#/ler/${m.id}/${c.id}"><img src="${coverImg(m)}" alt=""></a>
       <a class="chapter-main" href="#/ler/${m.id}/${c.id}">
         <strong>Capítulo ${c.number}${c.title ? ' — ' + esc(c.title) : ''}</strong>
@@ -246,7 +246,7 @@ async function renderTitle(id) {
     </div>
     <div class="rate-card">
       <div class="rate-top"><strong>Sua nota</strong><span id="rate-box">${[1,2,3,4,5].map(n => `<button type="button" class="star-btn" data-star="${n}" title="${n} estrelas">${n <= (m.user_rating || 0) ? '★' : '☆'}</button>`).join('')}</span></div>
-      <div class="shelf-row" id="shelf-row">${['Vou Ler','Lendo','Completo','Dropado'].map(x => `<button type="button" data-shelf="${x}">${x}</button>`).join('')}</div>
+      <div class="shelf-row" id="shelf-row">${['Vou Ler','Lendo','Leu tudo','Dropado'].map(x => `<button type="button" data-shelf="${x}">${x}</button>`).join('')}</div>
     </div>
     <h3 class="synopsis-label">SINOPSE</h3>
     <p class="synopsis">${esc(m.synopsis || 'Sem sinopse por enquanto.')}</p>
@@ -317,6 +317,14 @@ async function renderTitle(id) {
     document.getElementById('chapter-list').innerHTML = list.map(chapterRow).join('') || '<li class="empty">Nenhum capítulo encontrado.</li>';
     document.getElementById('chapter-sort').textContent = recentFirst ? '↓↑ Recentes' : '↑↓ Antigos';
   };
+  document.getElementById('chapter-list').addEventListener('click', e => {
+    const btn = e.target.closest('[data-read-toggle]');
+    if (!btn) return;
+    const cid = String(btn.dataset.readToggle);
+    if (readIds.has(cid)) readIds.delete(cid); else readIds.add(cid);
+    try { localStorage.setItem('lua-toon-read', JSON.stringify([...readIds])); } catch {}
+    paintChapters();
+  });
   document.getElementById('chapter-search').addEventListener('input', paintChapters);
   document.getElementById('chapter-sort').onclick = () => { recentFirst = !recentFirst; paintChapters(); };
 
